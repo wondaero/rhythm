@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>한마디만 할게</title>
+<link rel="stylesheet" href="./assets/css/normalize.css" />
+<style>
+    @font-face {
+        font-family: 'Pretendard';
+        src: url('./assets/font/Pretendard-Regular.woff') format('woff');
+        font-weight: 400;
+        font-style: normal;
+    }
+    @font-face {
+        font-family: 'Pretendard';
+        src: url('./assets/font/Pretendard-Medium.woff') format('woff');
+        font-weight: 500;
+        font-style: normal;
+    }
+    @font-face {
+        font-family: 'Pretendard';
+        src: url('./assets/font/Pretendard-SemiBold.woff') format('woff');
+        font-weight: 600;
+        font-style: normal;
+    }
+    @font-face {
+        font-family: 'Pretendard';
+        src: url('./assets/font/Pretendard-Bold.woff') format('woff');
+        font-weight: 700;
+        font-style: normal;
+    }
+    @font-face {
+        font-family: 'Pretendard';
+        src: url('./assets/font/Pretendard-ExtraBold.woff') format('woff');
+        font-weight: 800;
+        font-style: normal;
+    }
+
+    *{box-sizing: border-box;}
+
+    html, body{
+        font-family: Pretendard;
+        min-width: 280px;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color:rgba(0, 0, 0, 0);
+    }
+
+    button { padding: 10px 20px; font-size: 16px; margin-right: 10px; }
+    #result { margin-top: 20px; font-size: 18px; }
+    .controls {
+        /* display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 15px; */
+    }
+
+    .note-list{
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .note-list label{
+        margin-right: 8px;
+        margin-bottom: 8px;
+        cursor: pointer;
+    }
+    .note-list label input{display: none;}
+    .note-list label input + strong{
+        width: 80px;
+        height: 32px;
+        background: #fff;
+        color: #888;
+        border: 1px solid #888;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 5px;
+        box-sizing: border-box;
+    }
+    .note-list label input:checked + strong{
+        color: orange;
+        border: 1px solid orange;
+        box-shadow: 0 1px 2px orange;
+    }
+    .note-list button{
+        width: 80px;
+        line-height: 32px;
+        margin-bottom: 8px;
+        padding: 0;
+        cursor: pointer;
+
+        border-radius: 5px;
+        border: 0;
+        color: #fff;
+        background: orange;
+    }
+
+
+</style>
+</head>
+<body>
+<h1>한마디만 할게</h1>
+
+<div class="controls">
+    <div class="note-list">
+        <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
+        <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
+        <label><input type="checkbox" class="noteCheck" value="8" checked> <strong>8분음표</strong></label>
+        <label><input type="checkbox" class="noteCheck" value="16" checked> <strong>16분음표</strong></label>
+        <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
+    </div>
+    <button onclick="generateMeasure()"><strong>생성</strong></button>
+</div>
+
+<div class="controls">
+<label>BPM:
+    <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
+    <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
+</label>
+</div>
+
+<div class="controls">
+  <button onclick="playMeasure()">재생</button>
+</div>
+
+
+
+
+
+<div id="result"></div>
+
+<script>
+let currentMeasure = [];
+let bpm = 120;
+let audioCtx;
+let snareBuffer = null;
+
+const bpmRange = document.getElementById("bpmRange");
+const bpmInput = document.getElementById("bpmInput");
+
+// 음표 단위 정의 (192 tick = 4/4 한 마디)
+const allNotes = [
+    {name: "2", value: 96},
+    {name: "4", value: 48},
+    {name: "8", value: 24},
+    {name: "16", value: 12},
+    {name: "32", value: 6}
+];
+
+function updateBpmLabel() {
+  bpm = parseInt(bpmRange.value, 10);
+  bpmInput.value = bpm;
+}
+function updateBpmLabelByInput(e) {
+    let val = e.target.value;
+
+    if(val > 240) val = 240;
+    else if(val < 40) val = 40;
+
+    bpmRange.value = val;
+    bpmInput.value = val;
+    bpm = parseInt(val, 10);
+    
+
+
+//   bpm = parseInt(bpmRange.value, 10);
+//   document.getElementById("bpmInput").value = bpm;
+}
+
+
+
+function getActiveNotes() {
+  const checkedValues = Array.from(document.querySelectorAll(".noteCheck:checked"))
+    .map(cb => cb.value);
+  return allNotes.filter(n => checkedValues.includes(n.name));
+}
+
+function generateMeasure() {
+    let remaining = 192;
+    let measure = [];
+    const activeNotes = getActiveNotes();
+
+    if (activeNotes.length === 0) {
+        alert("최소 한 개의 음표를 선택하세요!");
+        return;
+    }
+
+    while (remaining > 0) {
+        const validNotes = activeNotes.filter(n => n.value <= remaining);
+        const choice = validNotes[Math.floor(Math.random() * validNotes.length)];
+        measure.push(choice);
+        remaining -= choice.value;
+    }
+
+    currentMeasure = measure;
+    document.getElementById("result").innerText =
+        "한 마디 구성: " + measure.map(n => n.name).join(" | ");
+}
+
+// m4a 파일 로드
+async function loadSnare() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (snareBuffer) return; // 이미 로드했으면 다시 안 함
+    const res = await fetch("./assets/sounds/snare.m4a");
+    const data = await res.arrayBuffer();
+    snareBuffer = await audioCtx.decodeAudioData(data);
+}
+
+// 특정 시점에 스네어 재생
+function playSnare(time) {
+    if (!snareBuffer) return;
+    const source = audioCtx.createBufferSource();
+    source.buffer = snareBuffer;
+    source.connect(audioCtx.destination);
+    source.start(time);
+}
+
+async function playMeasure() {
+    if (!currentMeasure.length) {
+        alert("먼저 리듬을 생성하세요!");
+        return;
+    }
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    await loadSnare();
+
+    bpm = parseInt(bpmRange.value, 10) || 120;
+
+    let startTime = audioCtx.currentTime;
+    let tickDuration = (60 / bpm) / 48; // 1 tick = 1/48박
+
+    let cursor = 0;
+    currentMeasure.forEach(note => {
+        playSnare(startTime + cursor * tickDuration);
+        cursor += note.value;
+    });
+}
+</script>
+</body>
+</html>
