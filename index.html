@@ -45,6 +45,11 @@
         -webkit-tap-highlight-color:rgba(0, 0, 0, 0);
     }
 
+    body > div{
+        max-width: 700px;
+        margin: 0 auto;
+        padding: 10px 20px;
+    }
     button { padding: 10px 20px; font-size: 16px; margin-right: 10px; }
     #result { margin-top: 20px; font-size: 18px; }
     .controls {
@@ -82,7 +87,7 @@
         border: 1px solid orange;
         box-shadow: 0 1px 2px orange;
     }
-    .note-list button{
+    .create-btn{
         width: 80px;
         line-height: 32px;
         margin-bottom: 8px;
@@ -95,45 +100,68 @@
         background: orange;
     }
 
+    .bpm-controls{
+        display: flex;
+        align-items: center;
+    }
+    .bpm-controls > *{
+        margin-right: 8px;
+    }
+    .bpm-controls input[type="range"]{
+    }
+    .bpm-controls input[type="number"]{
+        width: 80px;
+        height: 40px;
+    }
+
+
+
 
 </style>
 </head>
 <body>
-<h1>한마디만 할게</h1>
-
-<div class="controls">
-    <div class="note-list">
-        <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
-        <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
-        <label><input type="checkbox" class="noteCheck" value="8" checked> <strong>8분음표</strong></label>
-        <label><input type="checkbox" class="noteCheck" value="16" checked> <strong>16분음표</strong></label>
-        <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
+    <div>
+        <h1>한마디만 할게</h1>
+        
+        <div class="controls">
+            <div class="note-list">
+                <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
+                <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
+                <label><input type="checkbox" class="noteCheck" value="8" checked> <strong>8분음표</strong></label>
+                <label><input type="checkbox" class="noteCheck" value="16" checked> <strong>16분음표</strong></label>
+                <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
+            </div>
+            <button onclick="generateMeasure()" class="create-btn"><strong>생성</strong></button>
+        </div>
+        
+        <div class="controls">
+            <div class="bpm-controls">
+                <strong>BPM</strong>
+                <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
+                <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
+            </div>
+            <button onclick="playMeasure()">재생</button>
+        </div>
+        
+        
+        <div id="result"></div>
     </div>
-    <button onclick="generateMeasure()"><strong>생성</strong></button>
-</div>
-
-<div class="controls">
-<label>BPM:
-    <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
-    <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
-</label>
-</div>
-
-<div class="controls">
-  <button onclick="playMeasure()">재생</button>
-</div>
-
-
-
-
-
-<div id="result"></div>
 
 <script>
 let currentMeasure = [];
 let bpm = 120;
 let audioCtx;
+const buffers = {
+    kick: null,
+    snare: null,
+    hihat: null,
+};
+
+const soundList = [];
+for(let key in buffers) soundList.push(key);
+
 let snareBuffer = null;
+let currentSources = [];
 
 const bpmRange = document.getElementById("bpmRange");
 const bpmInput = document.getElementById("bpmInput");
@@ -160,11 +188,6 @@ function updateBpmLabelByInput(e) {
     bpmRange.value = val;
     bpmInput.value = val;
     bpm = parseInt(val, 10);
-    
-
-
-//   bpm = parseInt(bpmRange.value, 10);
-//   document.getElementById("bpmInput").value = bpm;
 }
 
 
@@ -193,28 +216,58 @@ function generateMeasure() {
     }
 
     currentMeasure = measure;
-    document.getElementById("result").innerText =
-        "한 마디 구성: " + measure.map(n => n.name).join(" | ");
+    document.getElementById("result").innerText = measure.map(n => n.name).join(" | ");
 }
 
 // m4a 파일 로드
-async function loadSnare() {
+async function loadSounds() {
     if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
-    if (snareBuffer) return; // 이미 로드했으면 다시 안 함
-    const res = await fetch("./assets/sounds/snare.m4a");
-    const data = await res.arrayBuffer();
-    snareBuffer = await audioCtx.decodeAudioData(data);
+    // 이미 로드했으면 다시 안 함
+
+    if(buffers.kick && buffers.snare && buffers.hihat) return;
+
+    for(let key in buffers){
+        if (!buffers[key]){
+            const res = await fetch(`./assets/sounds/${key}.m4a`);
+            const data = await res.arrayBuffer();
+            buffers[key] = await audioCtx.decodeAudioData(data);
+        }
+    }
 }
 
 // 특정 시점에 스네어 재생
-function playSnare(time) {
-    if (!snareBuffer) return;
+function playSound(time, sound) {
+
+    if (!buffers[sound]) return;
+
     const source = audioCtx.createBufferSource();
-    source.buffer = snareBuffer;
+    source.buffer = buffers[sound];
     source.connect(audioCtx.destination);
     source.start(time);
+
+    // 🔥 관리용 배열에 넣기
+    currentSources.push(source);
+
+    // 재생 끝난 소스는 자동으로 배열에서 제거
+    source.onended = () => {
+        currentSources = currentSources.filter(s => s !== source);
+    };
+    // if (!snareBuffer) return;
+
+    // const source = audioCtx.createBufferSource();
+    // source.buffer = snareBuffer;
+    // source.connect(audioCtx.destination);
+    // source.start(time);
+
+    // // 🔥 관리용 배열에 넣기
+    // currentSources.push(source);
+
+    // // 재생 끝난 소스는 자동으로 배열에서 제거
+    // source.onended = () => {
+    //     currentSources = currentSources.filter(s => s !== source);
+    // };
 }
 
 async function playMeasure() {
@@ -222,11 +275,21 @@ async function playMeasure() {
         alert("먼저 리듬을 생성하세요!");
         return;
     }
+    
     if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
 
-    await loadSnare();
+
+    await loadSounds();
+
+    // 🔥 이전 재생 중지
+    try {
+        currentSources.forEach(src => src.stop());
+    } catch (e) {
+        console.warn("stop error:", e);
+    }
+    currentSources = [];
 
     bpm = parseInt(bpmRange.value, 10) || 120;
 
@@ -235,7 +298,7 @@ async function playMeasure() {
 
     let cursor = 0;
     currentMeasure.forEach(note => {
-        playSnare(startTime + cursor * tickDuration);
+        playSound(startTime + cursor * tickDuration, soundList[Math.floor(Math.random() * soundList.length)]);
         cursor += note.value;
     });
 }
