@@ -188,7 +188,7 @@
     #picker[open] { display:flex; flex-direction:column; box-sizing:border-box; width:min(94vw,560px);
         max-width:none; max-height:92dvh; padding:16px; gap:10px; }
     .pickerHead { justify-content:space-between; font-size:19px; }
-    #picker.previewOnly .controls { display:none; }
+
     #picker .controls, #picker #message, #picker #bank { margin:0; }
     #picker .controls, #picker a, #targetNote { font-size:14px; color:#bdc3db; }
     #picker .filters > * { min-width:0; flex:1; }
@@ -196,20 +196,46 @@
     #picker #apply { background:#82f1d0; color:#102329; font-weight:bold; }
     #targetNote { overflow-wrap:anywhere; }
     @media(max-height:550px) { #picker #bank { flex:none; height:150px; } }
+    .brand { flex:1; min-width:0; }
+    .headline #saved { display:block; font-size:11px; text-align:left; margin-top:3px; }
+    .headline button { flex:none; }
+    #lengths .notation { width:100%; margin:0; }
+    .muteTrack { cursor:pointer; padding:8px 0; }
+    #result .mutedTrack { background:#15151b; box-shadow:inset 4px 0 #ff997f; }
+    #result .mutedTrack .title, #result .mutedTrack .muteTrack { color:#ffb6a5; }
+    .mutedTrack .instruments, .mutedTrack .level, .mutedTrack .lane button:not([aria-pressed=true]) {
+        filter:grayscale(1); opacity:.6;
+    }
+    #result .lane .mutedNote:not([aria-pressed=true]) { background:#24242c; color:#b5b5c0; }
+    .mutedNote svg, .mutedTrack .lane svg { opacity:.45; }
+    .mutedNote small::after { content:" · 음소거"; font-size:11px; }
+    #result .lane .mutedNote { min-width:102px; }
+    #result #muteNote[aria-pressed=true] { background:#ffb6a5; color:#301812; }
+    #result .mutedTrack .lane button[aria-pressed=true] { outline:2px solid #ff997f; outline-offset:-3px; }
+    button:not(:disabled):active { transform:scale(.96); filter:brightness(1.3); }
+    #result button:focus-visible { outline:2px solid white; outline-offset:-3px; }
 </style>
 </head>
 <body>
     <div>
         <header>
         <div class="headline">
-        <h1>한마디만 할게</h1>
-        <small id="saved" role="status">작업 불러오는 중…</small>
+        <div class="brand"><h1>한마디만 할게</h1>
+        <small id="saved" role="status">작업 불러오는 중…</small></div>
+        <button id="browse" aria-haspopup="dialog">악기 목록</button>
         <button id="export">내보내기</button>
         </div>
         <div class="controls">
             <button id="allowed" aria-expanded="false" aria-controls="lengths">허용 음표</button>
             <button onclick="randomize(tracks)" class="create-btn"><strong>전체 랜덤</strong></button>
             <div id="lengths" class="note-list" hidden>
+        <div class="notation">
+            <span>표시 방식</span>
+            <div role="group" aria-label="리듬 표기">
+                <button id="beatMode" aria-pressed="true">박</button>
+                <button id="noteMode" aria-pressed="false">분음표</button>
+            </div>
+        </div>
                 <strong class="group">일반</strong>
                 <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
@@ -235,13 +261,6 @@
         </div>
         <small id="randomWarning" role="status" hidden></small>
         </header>
-        <div class="notation">
-            <button id="browse" aria-haspopup="dialog">악기 목록</button>
-            <div role="group" aria-label="리듬 표기">
-                <button id="beatMode" aria-pressed="true">박</button>
-                <button id="noteMode" aria-pressed="false">분음표</button>
-            </div>
-        </div>
         <aside id="score" hidden>
             <button id="collapse">접기</button>
             <strong id="scoreTitle"></strong>
@@ -250,6 +269,7 @@
                 <input type="range" aria-label="음표 음량" id="noteVolume" min="0" max="100">
                 <input id="noteLevel" class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="음표 음량 직접 입력">%
             </div>
+            <button id="muteNote" aria-pressed="false">음표 음소거</button>
             <button id="rest">쉼표 전환</button>
             <div id="editor" role="group" aria-label="리듬 입력">
                 <div class="entry">
@@ -297,7 +317,7 @@
                     <button class="lock" aria-pressed="false">잠금</button>
                     <button class="clearBar">한 마디 비우기</button>
                     <small class="pending"></small>
-                    <label><input type="checkbox"> 음소거</label>
+                    <label class="muteTrack"><input type="checkbox"> 음소거</label>
                     <div class="level">트랙 음량
                         <input type="range" min="0" max="100" aria-label="트랙 음량">
                         <input class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="트랙 음량 직접 입력">%

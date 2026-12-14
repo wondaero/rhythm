@@ -50,16 +50,20 @@ const noteVolume = byId('noteVolume');
 bindPercent(byId('noteLevel'), noteVolume);
 const hitLevels = new Map();
 function hitGain(note) {
-    return 0.55 * (note?.volume ?? 100) / 100;
+    return note?.muted ? 0 : 0.55 * (note?.volume ?? 100) / 100;
 }
 noteVolume.oninput = () => {
     const note = active.notes[selected];
     note.volume = Number(noteVolume.value);
     byId('noteLevel').value = note.volume;
+    updateHitLevel(note);
+};
+
+function updateHitLevel(note) {
     for (const hit of hitLevels.values()) {
         if (hit.note === note) hit.gain.setTargetAtTime(hitGain(note), audioCtx.currentTime, 0.005);
     }
-};
+}
 
 function trigger(sample, time, output = audioCtx.destination, note) {
     const source = audioCtx.createBufferSource();
@@ -185,6 +189,8 @@ function selectNote(index, track = active) {
         byId('result').replaceChildren();
         return;
     }
+    byId('muteNote').setAttribute('aria-pressed', !!track.notes[index].muted);
+    byId('muteNote').textContent = track.notes[index].muted ? '음표 음소거 해제' : '음표 음소거';
     noteVolume.value = track.notes[index].volume ?? 100;
     byId('noteLevel').value = noteVolume.value;
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
@@ -258,9 +264,11 @@ function renderTrack(track) {
         }
     };
     const [mute, volume] = row.querySelectorAll('.controls input');
+    row.classList.toggle('mutedTrack', track.muted);
     mute.checked = track.muted;
     mute.onchange = () => {
         track.muted = mute.checked;
+        row.classList.toggle('mutedTrack', track.muted);
         updateGain(track);
     };
     const level = row.querySelector('.percent');
@@ -286,6 +294,8 @@ function renderTrack(track) {
         button.append(label, note.rest ? '쉼표' : note.sample.name);
         button.style.flexGrow = note.value;
         button.classList.toggle('silent', !!note.rest);
+        button.classList.toggle('mutedNote', !!note.muted);
+        if (note.muted) button.setAttribute('aria-label', button.getAttribute('aria-label') + ' · 음소거');
         button.setAttribute('aria-pressed', track === active && i === selected);
         button.setAttribute('aria-controls', 'score');
         button.setAttribute('aria-expanded', track === active && i === selected && !byId('score').hidden);
@@ -304,6 +314,13 @@ function renderTrack(track) {
     return row;
 }
 
+byId('muteNote').onclick = () => {
+    const note = active.notes[selected];
+    note.muted = !note.muted;
+    updateHitLevel(note);
+    selectNote(selected);
+    byId('muteNote').focus({preventScroll:true});
+};
 byId('rest').onclick = () => {
     const note = active.notes[selected];
     note.rest = !note.rest;
@@ -370,9 +387,8 @@ play.onclick = playMeasure;
 function openPicker(track = null) {
     const previewOnly = !track;
     if (track && track !== active) selectNote(0, track);
-    picker.classList.toggle('previewOnly', previewOnly);
     byId('pickerTitle').textContent = previewOnly ? '악기 목록' : '악기 추가';
-    byId('targetNote').textContent = previewOnly ? '미리 듣기 전용' : track.name + ' · ' + (selected + 1) + '번에 적용';
+    byId('targetNote').textContent = previewOnly ? '악기 미리 듣기 · 내 녹음 관리' : track.name + ' · ' + (selected + 1) + '번에 적용';
     category.value = query.value = '';
     message.textContent = '악기를 눌러 미리 들어보세요.';
     candidate = null;

@@ -166,8 +166,8 @@ function randomize(targets) {
             const choices = options[remaining];
             const note = choices[Math.floor(Math.random() * choices.length)];
             for (const hit of expandPattern(note)) {
-                const {sample, volume} = sounds[notes.length % sounds.length];
-                notes.push({...hit, sample, volume});
+                const {sample, volume, muted} = sounds[notes.length % sounds.length];
+                notes.push({...hit, sample, volume, muted});
             }
             remaining -= note.value;
         }
@@ -195,7 +195,8 @@ function writeNote(duration) {
     }
     const sample = active.notes[selected].sample;
     const insert = expandPattern(duration).map((hit, i) => ({
-        ...hit, volume:active.notes[start + (hit.part || 0)]?.volume ?? 100, sample:hit.part != null && active.notes[start+i]?.part === i ? active.notes[start+i].sample : sample,
+        ...hit, muted:!!active.notes[start + (hit.part || 0)]?.muted,
+        volume:active.notes[start + (hit.part || 0)]?.volume ?? 100, sample:hit.part != null && active.notes[start+i]?.part === i ? active.notes[start+i].sample : sample,
         rest:byId('writeRest').getAttribute('aria-pressed') === 'true'
     }));
     let tail = covered - duration.value;
