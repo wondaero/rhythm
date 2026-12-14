@@ -226,10 +226,16 @@ function renderDurations() {
 kindSelect.onchange = renderDurations;
 renderDurations();
 
-document.getElementById('clearBar').onclick = () => {
-    if (!confirm(active.name + ' 한 마디를 쉼표로 채울까요?')) return;
-    const sample = active.notes[selected].sample;
-    active.notes = Array.from({length:4}, () => ({name:'4', value:48, rest:true, sample}));
-    selectNote(0);
+document.querySelector('.entry').addEventListener('change', () => {
+    const type = byId('writeRest').checked ? '쉼표' : '음표';
+    byId('hint').textContent = '길이를 누르면 선택한 위치부터 ' + type + '를 입력합니다.';
+});
+
+function clearBar(track) {
+    if (!confirm(track.name + ' 한 마디를 쉼표로 채울까요?')) return;
+    const sample = track.notes[track === active ? selected : 0].sample;
+    track.notes = Array.from({length:4}, () => ({name:'4', value:48, rest:true, sample}));
+    if (track !== active) byId('score').hidden = true;
+    selectNote(0, track);
     byId('hint').textContent = '첫 칸부터 원하는 길이를 눌러 입력하세요.';
-};
+}

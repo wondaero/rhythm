@@ -221,6 +221,7 @@ function renderTrack(track) {
         selectNote(selected);
     };
     shuffle.onclick = () => randomize([track]);
+    row.querySelector('.clearBar').onclick = () => clearBar(track);
     if (session?.previous.has(track)) row.querySelector('.pending').textContent = '다음 마디부터';
     title.onclick = () => selectNote(0, track);
     const input = row.querySelector('.rename');

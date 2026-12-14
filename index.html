@@ -70,8 +70,19 @@
     #lengths label { cursor:pointer; padding:6px; }
     #allowed[aria-expanded=true] { border-color:#77ecc6; }
     .create-btn { color:#77ecc6; }
-    #score { background:#f6f5ff; color:#222039; padding:16px; border-radius:14px; }
-    #editor, #durations { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    #score { background:#11121c; color:#f5f6fa; border:1px solid #393b50; border-radius:14px; }
+    #editor { margin-top:12px; background:#202231; padding:10px; border-radius:12px; }
+    #editor .entry { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    #editor .entry label { cursor:pointer; padding:8px 2px; }
+    #kind { flex:1; min-width:115px; background:#141622; }
+    #durations { display:grid; grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); gap:5px; margin-top:10px; }
+    #result #durations button { text-align:center; padding:12px 0; font-size:14px; }
+    #hint { color:#b9bfd4; }
+    #result .clearBar { background:transparent; color:#d5d3e6; }
+    @media(max-width:480px) {
+        #result section > .controls { gap:6px; font-size:14px; }
+        #result section > .controls button { font-size:14px; padding:10px 7px; }
+    }
     #lengths strong.group { width:100%; color:#77ecc6; }
     #editor select, #editor button { color:white; padding:10px; }
     #hint { margin-top:10px; font-size:14px; line-height:1.5; }
@@ -118,7 +129,7 @@
     .level input { min-width:0; width:80px; flex:1; }
 
     #score .level { margin:14px 0 4px; }
-    #noteVolume { accent-color:#14745e; }
+    #noteVolume { accent-color:#77ecc6; }
     #result #remove { display:block; margin:0; color:white; background:#bf243d; border-color:#aa1b32; }
     input[type=number] { appearance:textfield; }
     input[type=number]::-webkit-inner-spin-button { appearance:none; }
@@ -162,8 +173,8 @@
         font-size:14px; color:#bec2d8; margin:2px 0 12px; flex-wrap:wrap; }
     .notation button { padding:9px 14px; }
     .notation [aria-pressed=true] { background:#b8a5ff; color:#101118; }
-    #result #collapse { float:right; color:#30294b; background:transparent; padding:6px 10px; margin-left:6px; }
-    #soundName { margin-top:6px; font-size:14px; color:#514b70; overflow-wrap:anywhere; }
+    #result #collapse { float:right; color:#d7d2ff; background:transparent; padding:6px 10px; margin-left:6px; }
+    #soundName { margin-top:6px; font-size:14px; color:#b9bfd4; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -218,16 +229,18 @@
                 <input type="range" aria-label="음표 음량" id="noteVolume" min="0" max="100">
                 <input id="noteLevel" class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="음표 음량 직접 입력">%
             </div>
-            <div id="editor">
-                <button id="rest">쉼표 전환</button>
-                <label><input id="writeRest" type="checkbox"> 쉼표 입력</label>
+            <button id="rest">쉼표 전환</button>
+            <div id="editor" role="group" aria-label="리듬 입력">
+                <div class="entry">
+                <label><input type="radio" name="entry" checked> 음표</label>
+                <label><input id="writeRest" type="radio" name="entry"> 쉼표</label>
                 <select id="kind" aria-label="입력 음표 종류">
                     <option value="normal">일반</option>
                     <option value="triplet">셋잇단음표 × 3</option>
                     <option value="dotted">점음표</option>
                 </select>
+                </div>
                 <span id="durations"></span>
-                <button id="clearBar">한 마디 비우기</button>
             </div>
             <div id="hint" role="status">리듬 블록에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.</div>
             <button id="remove">트랙 삭제</button>
@@ -259,6 +272,7 @@
 
                     <button class="shuffle">랜덤</button>
                     <button class="lock" aria-pressed="false">잠금</button>
+                    <button class="clearBar">한 마디 비우기</button>
                     <small class="pending"></small>
                     <label><input type="checkbox"> 음소거</label>
                     <div class="level">트랙 음량
