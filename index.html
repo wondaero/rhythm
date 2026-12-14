@@ -47,7 +47,7 @@
     .controls,.note-list,.bpm-controls,.filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
     .controls { margin:16px 0; }
     #bpmInput { width:60px; }
-    #result,#bank { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); }
+    #bank { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); }
     #bank { max-height:340px; overflow:auto; margin:14px 0; padding:3px; }
     #result button { text-align:left; background:#30294b; }
     #result small { display:block; margin-bottom:6px; }
@@ -57,6 +57,14 @@
     #result small { color:inherit; }
     #query { width:150px; }
     #message { min-height:1.3em; color:#77ecc6; }
+    section { padding:8px 12px 12px; margin-bottom:10px; background:#191b26; border-radius:14px; }
+    section.active { outline:1px solid #b8a5ff; }
+    section .controls { margin:0 0 8px; }
+    .lane { display:flex; gap:3px; overflow-x:auto; }
+    .lane button { flex-basis:0; min-width:85px; padding:9px; font-size:14px; }
+    #result .silent { background:#232633; color:#b9bfd4; }
+    #result .title { color:#77ecc6; background:transparent; }
+    button:disabled { opacity:.45; cursor:default; }
 </style>
 </head>
 <body>
@@ -71,7 +79,7 @@
                 <label><input type="checkbox" class="noteCheck" value="16" checked> <strong>16분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
             </div>
-            <button onclick="generateMeasure()" class="create-btn"><strong>생성</strong></button>
+            <button onclick="generateMeasure()" class="create-btn"><strong>선택 트랙 랜덤 생성</strong></button>
         </div>
         
         <div class="controls">
@@ -83,7 +91,22 @@
             <button id="play">재생</button>
             <label><input type="checkbox" id="loop" checked> 반복</label>
         </div>
+        <div class="controls">
+            <button id="add">＋ 트랙 추가</button>
+            <button id="remove">선택 트랙 삭제</button>
+            <button id="rest">쉼표 전환</button>
+        </div>
         <div id="result"></div>
+        <template id="row">
+            <section>
+                <div class="controls">
+                    <button class="title"></button>
+                    <label><input type="checkbox"> 음소거</label>
+                    <input type="range" min="0" max="100" aria-label="트랙 음량">
+                </div>
+                <div class="lane"></div>
+            </section>
+        </template>
         <h2>사운드 라이브러리</h2>
         <p>음표를 선택하고 샘플을 눌러 들어보세요. 마음에 들면 선택한 음표에 적용하세요.</p>
         <div class="filters">
@@ -97,7 +120,7 @@
     </div>
 <script src="samples.js"></script>
 <script>
-let currentMeasure = [];
+
 let bpm = 120;
 const bpmRange = document.getElementById("bpmRange");
 const bpmInput = document.getElementById("bpmInput");
@@ -151,11 +174,8 @@ function generateMeasure() {
         remaining -= choice.value;
     }
 
-    stopPlayback();
-    const drums = samples.filter(s => ['Kick','Hat','Clap','Snare'].includes(s.group));
-    currentMeasure = measure.map(note => ({
-        ...note, sample: drums[Math.floor(Math.random() * drums.length)]
-    }));
+    const sample = active.notes[selected].sample;
+    active.notes = measure.map(note => ({...note, sample}));
     selectNote(0);
 }
 </script>

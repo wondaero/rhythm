@@ -33,12 +33,12 @@ async function load(sample) {
     await loads.get(sample);
 }
 
-function trigger(sample, time) {
+function trigger(sample, time, output = audioCtx.destination) {
     const source = audioCtx.createBufferSource();
     source.buffer = buffers.get(sample);
     const gain = audioCtx.createGain();
     gain.gain.value = 0.55;
-    source.connect(gain).connect(audioCtx.destination);
+    source.connect(gain).connect(output);
     currentSources.add(source);
     source.onended = () => currentSources.delete(source);
     source.start(time);
@@ -59,7 +59,7 @@ async function playMeasure() {
     session = run;
     play.textContent = '정지';
     try {
-        await Promise.all(currentMeasure.map(note => load(note.sample)));
+        await Promise.all(tracks.flatMap(track => track.notes.map(note => load(note.sample))));
     } catch {
         if (session === run) {
             stopPlayback();
@@ -68,44 +68,141 @@ async function playMeasure() {
         return;
     }
     if (session !== run) return;
+    for (const track of tracks) connectTrack(track);
     let next = audioCtx.currentTime + 0.04;
     let index = 0;
     function schedule() {
         const now = audioCtx.currentTime;
         if (next < now) next = now;
         while (next < now + 0.1) {
-            if (index === currentMeasure.length) {
+            if (index === 32) {
                 if (!byId('loop').checked) {
                     run.timer = setTimeout(stopPlayback, (next - now) * 1000);
                     return;
                 }
                 index = 0;
             }
-            const note = currentMeasure[index++];
-            trigger(note.sample, next);
-            next += note.value * 60 / (48 * Number(bpmRange.value));
+            // One shared 32nd-note clock keeps every lane on the same bar.
+            for (const track of tracks) {
+                let start = 0;
+                for (const note of track.notes) {
+                    if (start === index * 6 && !note.rest) trigger(note.sample, next, track.gain);
+                    start += note.value;
+                }
+            }
+            index++;
+            next += 60 / (8 * Number(bpmRange.value));
         }
         run.timer = setTimeout(schedule, 25);
     }
     schedule();
 }
 
-function selectNote(index) {
+function makeTrack(name, sound, pattern) {
+    const sample = samples.find(s => s.name === sound);
+    const notes = Array.from(pattern, hit => ({
+        name: String(pattern.length), value: 192 / pattern.length, sample, rest: hit === '-'
+    }));
+    return {name, notes, muted:false, volume:70};
+}
+
+const tracks = [
+    makeTrack('킥', 'Kick 2', 'xxxx'),
+    makeTrack('클랩', 'Clap 1', '-x-x'),
+    makeTrack('하이햇', 'Hat 2', '-x-x-x-x'),
+    makeTrack('베이스', 'Bass A2', 'x--x--x-x----x--')
+];
+let active = tracks[0];
+let serial = 4;
+let master;
+
+function connectTrack(track) {
+    if (!master) {
+        master = audioCtx.createDynamicsCompressor();
+        master.connect(audioCtx.destination);
+    }
+    if (!track.gain) {
+        track.gain = audioCtx.createGain();
+        track.gain.connect(master);
+    }
+    updateGain(track);
+}
+
+function updateGain(track) {
+    if (track.gain) track.gain.gain.setTargetAtTime(
+        track.muted ? 0 : track.volume / 100, audioCtx.currentTime, 0.005
+    );
+}
+
+function selectNote(index, track = active) {
     selected = index;
-    apply.textContent = (index + 1) + '번에 적용';
-    byId('result').replaceChildren(...currentMeasure.map((note, i) => {
+    active = track;
+    apply.textContent = track.name + ' · ' + (index + 1) + '번에 적용';
+    byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
+    byId('remove').disabled = tracks.length === 1;
+    byId('add').disabled = tracks.length >= 8;
+    const offsets = new Map([...document.querySelectorAll('.lane')].map(lane => [lane.track, lane.scrollLeft]));
+    byId('result').replaceChildren(...tracks.map(renderTrack));
+    for (const lane of document.querySelectorAll('.lane')) {
+        lane.scrollLeft = offsets.get(lane.track) || 0;
+    }
+}
+
+function renderTrack(track) {
+    const row = byId('row').content.firstElementChild.cloneNode(true);
+    row.classList.toggle('active', track === active);
+    const title = row.querySelector('.title');
+    title.textContent = track.name;
+    title.onclick = () => selectNote(0, track);
+    const [mute, volume] = row.querySelectorAll('input');
+    mute.checked = track.muted;
+    mute.onchange = () => {
+        track.muted = mute.checked;
+        updateGain(track);
+    };
+    volume.value = track.volume;
+    volume.oninput = () => {
+        track.volume = Number(volume.value);
+        updateGain(track);
+    };
+    const lane = row.querySelector('.lane');
+    lane.track = track;
+    track.notes.forEach((note, i) => {
         const button = document.createElement('button');
         const label = document.createElement('small');
         label.textContent = (i + 1) + ' · ' + note.name + '분음표';
-        button.append(label, note.sample.name);
-        button.setAttribute('aria-pressed', i === selected);
+        button.append(label, note.rest ? '—' : note.sample.name);
+        button.style.flexGrow = note.value;
+        button.classList.toggle('silent', !!note.rest);
+        button.setAttribute('aria-pressed', track === active && i === selected);
         button.onclick = () => {
-            selectNote(i);
-            byId('result').children[i].focus();
+            selectNote(i, track);
+            byId('result').querySelector('[aria-pressed=true]').focus();
         };
-        return button;
-    }));
+        lane.append(button);
+    });
+    return row;
 }
+
+byId('rest').onclick = () => {
+    const note = active.notes[selected];
+    note.rest = !note.rest;
+    selectNote(selected);
+};
+byId('add').onclick = () => {
+    const track = makeTrack('트랙 ' + ++serial, 'Kick 2', '--------');
+    // Reuse a loaded sound even when the original kick track was removed.
+    track.notes.forEach(note => note.sample = active.notes[selected].sample);
+    tracks.push(track);
+    if (session) connectTrack(track);
+    selectNote(0, track);
+};
+byId('remove').onclick = () => {
+    if (!confirm(active.name + ' 트랙을 삭제할까요?')) return;
+    active.gain?.disconnect();
+    tracks.splice(tracks.indexOf(active), 1);
+    selectNote(0, tracks[0]);
+};
 
 async function audition(sample) {
     candidate = sample;
@@ -147,9 +244,9 @@ for (const group of new Set(samples.map(s => s.group))) category.add(new Option(
 category.onchange = query.oninput = renderBank;
 play.onclick = playMeasure;
 apply.onclick = () => {
-    currentMeasure[selected].sample = candidate;
+    Object.assign(active.notes[selected], {sample: candidate, rest: false});
     selectNote(selected);
     message.textContent = (selected + 1) + '번에 ' + candidate.name + ' 적용 완료';
 };
 renderBank();
-generateMeasure();
+selectNote(0);
