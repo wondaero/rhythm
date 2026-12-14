@@ -113,7 +113,7 @@ function updateEditor(track, selectedIndex) {
     updateScoreTitle(track, selectedIndex);
     byId('hint').textContent = track.notes[selectedIndex].part != null
         ? '길이는 세 음을 묶어서 변경해요. 소리와 쉼표는 한 음씩 바꿀 수 있어요.'
-        : '리듬 블록에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.';
+        : '';
 }
 
 function finishBar() {
