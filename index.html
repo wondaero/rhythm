@@ -72,7 +72,7 @@
     .create-btn { color:#77ecc6; }
     #score { background:#11121c; color:#f5f6fa; border:1px solid #393b50; border-radius:14px; }
     #editor { margin-top:12px; background:#202231; padding:10px; border-radius:12px; }
-    #editor .entry { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    #editor .entry { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:6px; }
     .entryMode { display:flex; gap:3px; }
     #result #editor .entryMode button { padding:10px 9px; }
     #result #editor .entryMode [aria-pressed=true] { background:#82f1d0; color:#102329; font-weight:700; }
@@ -177,6 +177,24 @@
     .notation [aria-pressed=true] { background:#b8a5ff; color:#101118; }
     #result #collapse { float:right; color:#d7d2ff; background:transparent; padding:6px 10px; margin-left:6px; }
     #soundName { margin-top:6px; font-size:14px; color:#b9bfd4; overflow-wrap:anywhere; }
+    .instruments, .recent, .pickerHead { display:flex; align-items:center; gap:6px; }
+    .instruments { margin:12px 0; }
+    .recent { overflow-x:auto; flex:1; scrollbar-width:thin; }
+    #result .instruments button { flex:none; font-size:14px; padding:10px; white-space:nowrap; }
+    #result .openSounds { color:#82f1d0; border-color:#38776c; background:transparent; }
+    #result .recent button { background:#242633; min-width:76px; text-align:center; }
+    #result .recent [aria-pressed=true] { color:#82f1d0; border-color:currentColor; }
+    body:has(#picker[open]) { overflow:hidden; }
+    #picker[open] { display:flex; flex-direction:column; box-sizing:border-box; width:min(94vw,560px);
+        max-width:none; max-height:92dvh; padding:16px; gap:10px; }
+    .pickerHead { justify-content:space-between; font-size:19px; }
+    #picker .controls, #picker #message, #picker #bank { margin:0; }
+    #picker .controls, #picker a, #targetNote { font-size:14px; color:#bdc3db; }
+    #picker .filters > * { min-width:0; flex:1; }
+    #picker #bank { min-height:90px; overscroll-behavior:contain; }
+    #picker #apply { background:#82f1d0; color:#102329; font-weight:bold; }
+    #targetNote { overflow-wrap:anywhere; }
+    @media(max-height:550px) { #picker #bank { flex:none; height:150px; } }
 </style>
 </head>
 <body>
@@ -284,24 +302,33 @@
                         <input class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="트랙 음량 직접 입력">%
                     </div>
                 </div>
+                <div class="instruments">
+                    <button class="openSounds">＋ 악기 추가</button>
+                    <div class="recent" role="group" aria-label="최근 사용한 악기"></div>
+                </div>
                 <div class="lane"></div>
             </section>
         </template>
-        <h2>사운드 라이브러리</h2>
+        <dialog id="picker" aria-labelledby="pickerTitle">
+        <div class="pickerHead"><strong id="pickerTitle">악기 추가</strong><button id="cancelSound">닫기</button></div>
+        <div id="targetNote"></div>
         <div class="controls">
             <button id="record" disabled>● 녹음 시작</button>
             <button id="discard" hidden>선택한 녹음 삭제</button>
             <span id="micStatus" role="status">최대 10초 · 이 브라우저에만 저장</span>
         </div>
-        <p>음표를 선택하고 샘플을 눌러 들어보세요. 마음에 들면 선택한 음표에 적용하세요.</p>
+
         <div class="filters">
             <select id="category" aria-label="샘플 분류"></select>
             <input id="query" type="search" placeholder="샘플 검색" aria-label="샘플 검색">
-            <button id="apply" disabled>적용</button>
+
         </div>
-        <div id="message" role="status"></div>
+
         <div id="bank"></div>
-        <a href="assets/sounds/credits.txt">샘플 출처 및 라이선스</a>
+        <div id="message" role="status"></div>
+        <button id="apply" disabled>악기 추가</button>
+        <a href="assets/sounds/credits.txt" target="_blank" rel="noopener">샘플 출처 및 라이선스</a>
+        </dialog>
     </div>
 <script src="samples.js"></script>
 <script>

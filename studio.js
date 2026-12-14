@@ -5,10 +5,13 @@ const studio = document.querySelector('body > div');
 const projectKey = 'rhythm.project.v1';
 const recordingsGroup = '내 녹음';
 let db;
+let canSave = false;
 
 function saveProject() {
+    if (!canSave) return;
     const project = {
-        tracks: tracks.map(({name, volume, muted, locked, notes}) => ({
+        tracks: tracks.map(({name, volume, muted, locked, notes, recent}) => ({
+            recent: recent.map(s => s.id || s.url),
             name, volume, muted, locked,
             notes: notes.map(({sample, ...note}) => ({...note, sound: sample.id || sample.url}))
         })),
@@ -30,6 +33,7 @@ function restoreProject() {
     const library = new Map(samples.map(s => [s.id || s.url, s]));
     const restored = data.tracks.map(track => ({
         ...track,
+        recent: track.recent?.map(id => library.get(id)).filter(Boolean),
         notes: track.notes.map(({sound, ...note}) => {
             const sample = library.get(sound);
             if (!sample) throw Error('Missing sample');
@@ -90,6 +94,7 @@ async function initStudio() {
     }
     try {
         restoreProject();
+        canSave = true;
         saved.textContent = '자동 저장 켜짐 · 이 브라우저에만 저장';
         studio.addEventListener('input', saveProject);
         studio.addEventListener('change', saveProject);
@@ -123,6 +128,12 @@ recordButton.onclick = async () => {
     }
     try {
         stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        if (!picker.open) {
+            release();
+            recordButton.disabled = false;
+            micStatus.textContent = '최대 10초 · 이 브라우저에만 저장';
+            return;
+        }
         const capture = new MediaRecorder(stream);
         const chunks = [];
         capture.ondataavailable = event => chunks.push(event.data);
@@ -149,7 +160,7 @@ recordButton.onclick = async () => {
                 query.value = '';
                 renderBank();
                 micStatus.textContent = '저장 완료 · 음표를 선택한 뒤 적용하세요.';
-                await audition(sample);
+                if (picker.open) await audition(sample);
             } catch {
                 micStatus.textContent = '저장 실패 · 녹음 길이와 저장 공간을 확인하세요.';
             } finally {
@@ -185,6 +196,9 @@ byId('discard').onclick = async () => {
     try {
         await clips('delete', sample.id);
         samples.splice(samples.indexOf(sample), 1);
+        for (const track of tracks) track.recent = track.recent.filter(s => s !== sample);
+        selectNote(selected);
+        saveProject();
         URL.revokeObjectURL(sample.url);
         buffers.delete(sample);
         loads.delete(sample);

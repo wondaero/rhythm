@@ -2,6 +2,7 @@ const byId = id => document.getElementById(id);
 const category = byId('category');
 const query = byId('query');
 const apply = byId('apply');
+const picker = byId('picker');
 const message = byId('message');
 const play = byId('play');
 let selected = 0;
@@ -182,12 +183,10 @@ function selectNote(index, track = active) {
         stopPlayback();
         byId('park').append(score, remove);
         byId('result').replaceChildren();
-        apply.textContent = '트랙 추가 후 적용';
         return;
     }
     noteVolume.value = track.notes[index].volume ?? 100;
     byId('noteLevel').value = noteVolume.value;
-    apply.textContent = track.name + ' · ' + (index + 1) + '번에 적용';
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
 
     const offsets = new Map([...document.querySelectorAll('.lane')].map(lane => [lane.track, lane.scrollLeft]));
@@ -233,7 +232,6 @@ function renderTrack(track) {
         title.hidden = false;
         edit.textContent = '이름 변경';
         if (active === track) {
-            apply.textContent = track.name + ' · ' + (selected + 1) + '번에 적용';
             updateScoreTitle(track, selected);
         }
         saveProject();
@@ -274,6 +272,7 @@ function renderTrack(track) {
         level.value = track.volume;
         updateGain(track);
     };
+    renderInstruments(row, track);
     const lane = row.querySelector('.lane');
     lane.track = track;
     track.notes.forEach((note, i) => {
@@ -328,6 +327,7 @@ byId('remove').onclick = () => {
 };
 
 async function audition(sample) {
+    const id = ++requestId;
     byId("discard").hidden = !sample.id;
     candidate = sample;
     preview?.stop();
@@ -338,7 +338,7 @@ async function audition(sample) {
     }
     try {
         await load(sample);
-        if (candidate !== sample) return;
+        if (id !== requestId || candidate !== sample || !picker.open) return;
         preview = trigger(sample, audioCtx.currentTime);
         apply.disabled = !active;
         message.textContent = sample.group + ' · ' + sample.name;
@@ -367,10 +367,55 @@ category.add(new Option('전체 ' + samples.length + '개', ''));
 for (const group of new Set(samples.map(s => s.group))) category.add(new Option(group, group));
 category.onchange = query.oninput = renderBank;
 play.onclick = playMeasure;
+function renderInstruments(row, track) {
+    track.recent ??= [...new Set(track.notes.map(n => n.sample))];
+    row.querySelector('.openSounds').onclick = () => {
+        if (track !== active) selectNote(0, track);
+        byId('targetNote').textContent = active.name + ' · ' + (selected + 1) + '번에 적용';
+        category.value = query.value = '';
+        message.textContent = '악기를 눌러 미리 들어보세요.';
+        apply.disabled = true;
+        renderBank();
+        picker.showModal();
+    };
+    const list = row.querySelector('.recent');
+    for (const sample of track.recent) {
+        const button = document.createElement('button');
+        button.textContent = sample.name;
+        button.setAttribute('aria-pressed', active === track && track.notes[selected].sample === sample);
+        button.onclick = () => useSample(track, track === active ? selected : 0, sample);
+        list.append(button);
+    }
+}
+
+let requestId = 0;
+async function useSample(track, index, sample) {
+    const id = ++requestId;
+    const note = track.notes[index];
+    try {
+        await load(sample);
+    } catch {
+        if (id === requestId) alert('악기를 불러올 수 없습니다.');
+        return;
+    }
+    if (id !== requestId || !tracks.includes(track) || track.notes[index] !== note || !samples.includes(sample)) return;
+    Object.assign(note, {sample, rest:false});
+    track.recent = [sample, ...track.recent.filter(s => s !== sample)];
+    selectNote(index, track);
+    saveProject();
+}
+
 apply.onclick = () => {
-    Object.assign(active.notes[selected], {sample: candidate, rest: false});
-    selectNote(selected);
-    message.textContent = (selected + 1) + '번에 ' + candidate.name + ' 적용 완료';
+    if (!candidate) return;
+    useSample(active, selected, candidate);
+    picker.close();
+};
+byId('cancelSound').onclick = () => picker.close();
+picker.onclose = () => {
+    candidate = null;
+    preview?.stop();
+    byId('discard').hidden = true;
+    if (recorder?.state === 'recording') recorder.stop();
 };
 renderBank();
 byId('collapse').onclick = () => {
