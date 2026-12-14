@@ -205,6 +205,7 @@ byId('remove').onclick = () => {
 };
 
 async function audition(sample) {
+    byId("discard").hidden = !sample.id;
     candidate = sample;
     preview?.stop();
     apply.disabled = true;

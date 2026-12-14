@@ -70,6 +70,7 @@
 <body>
     <div>
         <h1>한마디만 할게</h1>
+        <small id="saved" role="status">작업 불러오는 중…</small>
         
         <div class="controls">
             <div class="note-list">
@@ -108,6 +109,11 @@
             </section>
         </template>
         <h2>사운드 라이브러리</h2>
+        <div class="controls">
+            <button id="record" disabled>● 녹음 시작</button>
+            <button id="discard" hidden>선택한 녹음 삭제</button>
+            <span id="micStatus" role="status">최대 10초 · 이 브라우저에만 저장</span>
+        </div>
         <p>음표를 선택하고 샘플을 눌러 들어보세요. 마음에 들면 선택한 음표에 적용하세요.</p>
         <div class="filters">
             <select id="category" aria-label="샘플 분류"></select>
@@ -180,5 +186,6 @@ function generateMeasure() {
 }
 </script>
 <script src="player.js"></script>
+<script src="studio.js"></script>
 </body>
 </html>
