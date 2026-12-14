@@ -12,6 +12,39 @@ document.addEventListener('keydown', event => {
     }
 });
 
+// Pattern values span the whole group. Playback uses individual note values.
+const patterns = allNotes.map(n => ({...n, key:n.name, kind:'normal'}));
+for (const [kind, title] of [['triplet','셋잇단음표 · 3개씩'], ['dotted','점음표']]) {
+    const heading = document.createElement('strong');
+    heading.className = 'group';
+    heading.textContent = title;
+    lengths.append(heading);
+    for (const {name, value} of allNotes) {
+        if (kind === 'triplet' && name === '2') continue;
+        const key = kind + name;
+        patterns.push({name, key, kind, value:value * (kind === 'triplet' ? 2 : 1.5)});
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.className = 'noteCheck';
+        box.value = key;
+        label.append(box, name + '분');
+        lengths.append(label);
+    }
+}
+
+function expandPattern({name, value, kind}) {
+    if (kind === 'triplet') {
+        return [0,1,2].map(part => ({name, value:value / 3, part}));
+    }
+    return [{name, value, dotted:kind === 'dotted'}];
+}
+
+function noteLabel(note) {
+    const prefix = note.dotted ? '점' : note.part != null ? '셋잇단 ' : '';
+    return prefix + note.name + '분' + (note.rest ? '쉼표' : '음표');
+}
+
 function rhythmSymbol(note) {
     const flags = Math.max(0, Math.log2(Number(note.name)) - 2);
     if (note.rest) {
@@ -37,6 +70,9 @@ function drawScore(track, selectedIndex) {
     const width = Math.max(300, Math.min(800, staff.clientWidth), 64 + track.notes.length * 38);
     const step = (width - 60) / track.notes.length;
     byId('scoreTitle').textContent = track.name + ' · 한 마디';
+    byId('hint').textContent = track.notes[selectedIndex].part != null
+        ? '길이는 세 음을 묶어서 변경해요. 소리와 쉼표는 한 음씩 바꿀 수 있어요.'
+        : '악보에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.';
     const lines = [40,50,60,70,80].map(y => 'M4 ' + y + ' H' + (width-5)).join(' ');
     staff.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="108" fill="currentColor">
         <path d="${lines} M4 40 V80 M${width-9} 40 V80" stroke="currentColor" opacity=".65"/>
@@ -47,11 +83,14 @@ function drawScore(track, selectedIndex) {
             <rect x="${-step/2}" width="${step}" height="106" fill="transparent"/>
             ${i===selectedIndex ? '<rect x="-16" y="12" width="35" height="82" rx="8" fill="#946aff" opacity=".25"/>' : ''}
             ${rhythmSymbol(note)}
+            ${note.dotted ? '<circle cx="13" cy="65" r="2.5"/>' : ''}
+            ${note.part === 1 ? `<path stroke="currentColor" fill="none" d="M-${step} 14 v-6 H-9 M9 8 H${step} v6"/>
+                <text x="0" y="13" text-anchor="middle" font-size="14" font-weight="bold">3</text>` : ''}
         </g>`).join('')}
     </svg>`;
     staff.querySelectorAll('g').forEach((symbol,i) => {
         const note = track.notes[i];
-        symbol.setAttribute('aria-label', (i+1)+'번 '+note.name+'분'+(note.rest?'쉼표':'음표'));
+        symbol.setAttribute('aria-label', (i+1)+'번 '+noteLabel(note));
         symbol.onclick = () => selectNote(i);
         symbol.onkeydown = event => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -68,11 +107,27 @@ function finishBar() {
     document.querySelectorAll('.pending').forEach(label => label.textContent = '');
 }
 
+// Only choose patterns whose remaining ticks can be filled exactly.
+function fillOptions(allowedNotes) {
+    const options = [[]];
+    for (let ticks = 1; ticks <= 192; ticks++) {
+        options.push(allowedNotes.filter(n => n.value === ticks ||
+            (n.value < ticks && options[ticks - n.value].length)));
+    }
+    return options;
+}
+
 function randomize(targets) {
     const allowedNotes = getActiveNotes();
     if (!allowedNotes.length) {
         toggleLengths(true);
         byId('hint').textContent = '랜덤에 허용할 음표를 하나 이상 선택하세요.';
+        return;
+    }
+    const options = fillOptions(allowedNotes);
+    if (!options[192].length) {
+        toggleLengths(true);
+        byId('hint').textContent = '이 조합으로는 4박을 채울 수 없어요. 일반 음표나 셋잇단음표를 추가하세요.';
         return;
     }
     const editable = targets.filter(track => !track.locked);
@@ -89,9 +144,11 @@ function randomize(targets) {
         const notes = [];
         let remaining = 192;
         while (remaining) {
-            const choices = allowedNotes.filter(note => note.value <= remaining);
+            const choices = options[remaining];
             const note = choices[Math.floor(Math.random() * choices.length)];
-            notes.push({...note, sample: sounds[notes.length % sounds.length]});
+            for (const hit of expandPattern(note)) {
+                notes.push({...hit, sample:sounds[notes.length % sounds.length]});
+            }
             remaining -= note.value;
         }
         track.notes = notes;
@@ -104,37 +161,52 @@ function randomize(targets) {
 
 // Replace only the requested interval. Fill any unused tail with exact rests.
 function writeNote(duration) {
-    let end = selected;
+    // Replace whole tuplets so edits never leave a partial bracket.
+    const start = selected - (active.notes[selected].part || 0);
+    let end = start;
     let covered = 0;
     while (covered < duration.value && end < active.notes.length) {
-        covered += active.notes[end++].value;
+        const count = active.notes[end].part === 0 ? 3 : 1;
+        for (let i = 0; i < count; i++) covered += active.notes[end++].value;
     }
     if (covered < duration.value) {
         byId('hint').textContent = '마디 끝을 넘어요. 더 짧은 길이를 선택하세요.';
         return;
     }
     const sample = active.notes[selected].sample;
-    const insert = [{...duration, sample, rest: byId('writeRest').checked}];
+    const insert = expandPattern(duration).map((hit, i) => ({
+        ...hit, sample:hit.part != null && active.notes[start+i]?.part === i ? active.notes[start+i].sample : sample,
+        rest:byId('writeRest').checked
+    }));
+    const next = start + insert.length;
     let tail = covered - duration.value;
-    for (const size of allNotes) {
+    for (const size of [...allNotes, {name:'64',value:3}]) {
         while (tail >= size.value) {
             insert.push({...size, sample: active.notes[end - 1].sample, rest:true});
             tail -= size.value;
         }
     }
-    active.notes.splice(selected, end - selected, ...insert);
-    const last = selected + 1 === active.notes.length;
-    selectNote(last ? selected : selected + 1);
+    active.notes.splice(start, end - start, ...insert);
+    const last = next === active.notes.length;
+    selectNote(last ? start : next);
     byId('staff').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest', inline:'nearest'});
     byId('hint').textContent = last ? '한 마디를 채웠어요.' : '다음 위치를 선택했어요. 길이를 눌러 계속 입력하세요.';
 }
 
-for (const duration of allNotes) {
-    const button = document.createElement('button');
-    button.textContent = duration.name + '분';
-    button.onclick = () => writeNote(duration);
-    document.getElementById('durations').append(button);
+const kindSelect = document.getElementById('kind');
+function renderDurations() {
+    const buttons = document.getElementById('durations');
+    buttons.replaceChildren();
+    for (const duration of patterns.filter(n => n.kind === kindSelect.value)) {
+        const button = document.createElement('button');
+        button.textContent = duration.name + '분';
+        button.onclick = () => writeNote(duration);
+        buttons.append(button);
+    }
 }
+kindSelect.onchange = renderDurations;
+renderDurations();
+
 document.getElementById('clearBar').onclick = () => {
     if (!confirm(active.name + ' 한 마디를 쉼표로 채울까요?')) return;
     const sample = active.notes[selected].sample;

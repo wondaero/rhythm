@@ -14,7 +14,7 @@ function saveProject() {
         })),
         serial, selected, active: tracks.indexOf(active),
         bpm: bpmRange.value, loop: byId('loop').checked,
-        lengths: getActiveNotes().map(n => n.name)
+        lengths: getActiveNotes().map(n => n.key)
     };
     try {
         localStorage.setItem(projectKey, JSON.stringify(project));

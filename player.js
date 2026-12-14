@@ -76,7 +76,7 @@ async function playMeasure() {
         const now = audioCtx.currentTime;
         if (next < now) next = now;
         while (next < now + 0.1) {
-            if (index === 32) {
+            if (index === 192) {
                 if (!byId('loop').checked) {
                     run.timer = setTimeout(stopPlayback, (next - now) * 1000);
                     return;
@@ -84,16 +84,16 @@ async function playMeasure() {
                 finishBar();
                 index = 0;
             }
-            // One shared 32nd-note clock keeps every lane on the same bar.
+            // One shared 48-tick-per-beat clock keeps every lane on the same bar.
             for (const track of tracks) {
                 let start = 0;
                 for (const note of run.previous.get(track) || track.notes) {
-                    if (start === index * 6 && !note.rest) trigger(note.sample, next, track.gain);
+                    if (start === index && !note.rest) trigger(note.sample, next, track.gain);
                     start += note.value;
                 }
             }
             index++;
-            next += 60 / (8 * Number(bpmRange.value));
+            next += 60 / (48 * Number(bpmRange.value));
         }
         run.timer = setTimeout(schedule, 25);
     }
@@ -184,7 +184,7 @@ function renderTrack(track) {
     track.notes.forEach((note, i) => {
         const button = document.createElement('button');
         const label = document.createElement('small');
-        label.textContent = (i + 1) + ' · ' + note.name + '분음표';
+        label.textContent = (i + 1) + ' · ' + noteLabel(note);
         button.append(label, note.rest ? '—' : note.sample.name);
         button.style.flexGrow = note.value;
         button.classList.toggle('silent', !!note.rest);

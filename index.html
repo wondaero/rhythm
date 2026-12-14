@@ -76,7 +76,8 @@
     #staff g { cursor:pointer; }
     #staff g:hover, #staff g:focus { color:#6842ca; }
     #editor, #durations { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    #editor button { color:white; padding:10px; }
+    #lengths strong.group { width:100%; color:#77ecc6; }
+    #editor select, #editor button { color:white; padding:10px; }
     #hint { margin-top:10px; font-size:14px; line-height:1.5; }
     .pending:empty { display:none; }
 </style>
@@ -90,6 +91,7 @@
             <button id="allowed" aria-expanded="false" aria-controls="lengths">허용 음표</button>
             <button onclick="randomize(tracks)" class="create-btn"><strong>전체 랜덤</strong></button>
             <div id="lengths" class="note-list" hidden>
+                <strong class="group">일반</strong>
                 <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="8" checked> <strong>8분음표</strong></label>
@@ -102,6 +104,11 @@
             <div id="staff"></div>
             <div id="editor">
                 <label><input id="writeRest" type="checkbox"> 쉼표 입력</label>
+                <select id="kind" aria-label="입력 음표 종류">
+                    <option value="normal">일반</option>
+                    <option value="triplet">셋잇단음표 × 3</option>
+                    <option value="dotted">점음표</option>
+                </select>
                 <span id="durations"></span>
                 <button id="clearBar">한 마디 비우기</button>
             </div>
@@ -188,7 +195,7 @@ function updateBpmLabelByInput(e) {
 function getActiveNotes() {
   const checkedValues = Array.from(document.querySelectorAll(".noteCheck:checked"))
     .map(cb => cb.value);
-  return allNotes.filter(n => checkedValues.includes(n.name));
+  return patterns.filter(n => checkedValues.includes(n.key));
 }
 
 </script>
