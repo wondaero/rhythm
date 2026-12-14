@@ -65,11 +65,15 @@ function rhythmSymbol(note) {
     return shape;
 }
 
+function updateScoreTitle(track, index) {
+    byId('scoreTitle').textContent = track.name + ' · ' + (index + 1) + '번 선택 · ' + noteLabel(track.notes[index]);
+}
+
 function drawScore(track, selectedIndex) {
     const staff = byId('staff');
     const width = Math.max(300, Math.min(800, staff.clientWidth), 64 + track.notes.length * 38);
     const step = (width - 60) / track.notes.length;
-    byId('scoreTitle').textContent = track.name + ' · 한 마디';
+    updateScoreTitle(track, selectedIndex);
     byId('hint').textContent = track.notes[selectedIndex].part != null
         ? '길이는 세 음을 묶어서 변경해요. 소리와 쉼표는 한 음씩 바꿀 수 있어요.'
         : '악보에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.';
@@ -81,7 +85,7 @@ function drawScore(track, selectedIndex) {
         ${track.notes.map((note,i) => `<g transform="translate(${48+(i+.5)*step} 0)"
             role="button" tabindex="0" aria-pressed="${i===selectedIndex}">
             <rect x="${-step/2}" width="${step}" height="106" fill="transparent"/>
-            ${i===selectedIndex ? '<rect x="-16" y="12" width="35" height="82" rx="8" fill="#946aff" opacity=".25"/>' : ''}
+            ${i===selectedIndex ? '<rect x="-16" y="12" width="35" height="82" rx="8" fill="#82f1d0" stroke="#12735d" stroke-width="2"/>' : ''}
             ${rhythmSymbol(note)}
             ${note.dotted ? '<circle cx="13" cy="65" r="2.5"/>' : ''}
             ${note.part === 1 ? `<path stroke="currentColor" fill="none" d="M-${step} 14 v-6 H-9 M9 8 H${step} v6"/>

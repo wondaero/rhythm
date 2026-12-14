@@ -80,6 +80,18 @@
     #editor select, #editor button { color:white; padding:10px; }
     #hint { margin-top:10px; font-size:14px; line-height:1.5; }
     .pending:empty { display:none; }
+    .track-heading { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+    #result .title, .rename { flex:1; min-width:0; font-weight:700; font-size:18px;
+        white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:9px; }
+    .rename { border:1px solid #77ecc6; color:white; background:#101118; border-radius:8px; }
+    #result .editName { background:transparent; font-size:14px; }
+    #result .lane button[aria-pressed=true] { background:#82f1d0; color:#102329; border-color:#bffff0;
+        box-shadow:inset 0 0 0 2px #1fa785; font-weight:700; }
+    .lane button[aria-pressed=true] small::before { content:'✓ '; }
+    #score { margin-top:12px; padding:12px; }
+    #scoreTitle { overflow-wrap:anywhere; }
+    #result #editor button { background:#30294b; }
+    #apply { overflow-wrap:anywhere; max-width:100%; }
 </style>
 </head>
 <body>
@@ -103,6 +115,7 @@
             <strong id="scoreTitle"></strong>
             <div id="staff"></div>
             <div id="editor">
+                <button id="rest">쉼표 전환</button>
                 <label><input id="writeRest" type="checkbox"> 쉼표 입력</label>
                 <select id="kind" aria-label="입력 음표 종류">
                     <option value="normal">일반</option>
@@ -127,13 +140,18 @@
         <div class="controls">
             <button id="add">＋ 트랙 추가</button>
             <button id="remove">선택 트랙 삭제</button>
-            <button id="rest">쉼표 전환</button>
+
         </div>
         <div id="result"></div>
         <template id="row">
             <section>
-                <div class="controls">
+                <div class="track-heading">
                     <button class="title"></button>
+                    <input class="rename" maxlength="32" aria-label="트랙 이름" hidden>
+                    <button class="editName">이름 변경</button>
+                </div>
+                <div class="controls">
+
                     <button class="shuffle">랜덤</button>
                     <button class="lock" aria-pressed="false">잠금</button>
                     <small class="pending"></small>

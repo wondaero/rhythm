@@ -139,15 +139,25 @@ function updateGain(track) {
 function selectNote(index, track = active) {
     selected = index;
     active = track;
-    if (!byId("score").hidden) drawScore(track, index);
+    const score = byId('score');
     apply.textContent = track.name + ' · ' + (index + 1) + '번에 적용';
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
     byId('remove').disabled = tracks.length === 1;
     byId('add').disabled = tracks.length >= 8;
     const offsets = new Map([...document.querySelectorAll('.lane')].map(lane => [lane.track, lane.scrollLeft]));
     byId('result').replaceChildren(...tracks.map(renderTrack));
+    byId('result').querySelector('section.active').append(score);
+    drawScore(track, index);
     for (const lane of document.querySelectorAll('.lane')) {
         lane.scrollLeft = offsets.get(lane.track) || 0;
+    }
+    // Keep both selections visible without moving the page vertically.
+    for (const strip of [score.querySelector('#staff'), score.parentElement.querySelector('.lane')]) {
+        const item = strip.querySelector('[aria-pressed=true]').getBoundingClientRect();
+        const bounds = strip.getBoundingClientRect();
+        if (item.left < bounds.left || item.right > bounds.right) {
+            strip.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+        }
     }
 }
 
@@ -168,7 +178,42 @@ function renderTrack(track) {
     shuffle.onclick = () => randomize([track]);
     if (session?.previous.has(track)) row.querySelector('.pending').textContent = '다음 마디부터';
     title.onclick = () => selectNote(0, track);
-    const [mute, volume] = row.querySelectorAll('input');
+    const input = row.querySelector('.rename');
+    const edit = row.querySelector('.editName');
+    function finishRename() {
+        track.name = input.value.trim() || track.name;
+        title.textContent = title.title = track.name;
+        input.hidden = true;
+        title.hidden = false;
+        edit.textContent = '이름 변경';
+        if (active === track) {
+            apply.textContent = track.name + ' · ' + (selected + 1) + '번에 적용';
+            updateScoreTitle(track, selected);
+        }
+        saveProject();
+    }
+    title.title = track.name;
+    edit.onmousedown = event => event.preventDefault();
+    edit.onclick = () => {
+        if (!input.hidden) return finishRename();
+        input.value = track.name;
+        title.hidden = true;
+        input.hidden = false;
+        edit.textContent = '완료';
+        input.select();
+    };
+    input.onblur = () => {
+        if (!input.hidden) finishRename();
+    };
+    input.onkeydown = event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape') input.value = track.name;
+        if (event.key === 'Enter' || event.key === 'Escape') {
+            finishRename();
+            edit.focus();
+        }
+    };
+    const [mute, volume] = row.querySelectorAll('.controls input');
     mute.checked = track.muted;
     mute.onchange = () => {
         track.muted = mute.checked;
@@ -185,13 +230,13 @@ function renderTrack(track) {
         const button = document.createElement('button');
         const label = document.createElement('small');
         label.textContent = (i + 1) + ' · ' + noteLabel(note);
-        button.append(label, note.rest ? '—' : note.sample.name);
+        button.append(label, note.rest ? '쉼표' : note.sample.name);
         button.style.flexGrow = note.value;
         button.classList.toggle('silent', !!note.rest);
         button.setAttribute('aria-pressed', track === active && i === selected);
         button.onclick = () => {
             selectNote(i, track);
-            byId('result').querySelector('[aria-pressed=true]').focus();
+            byId('result').querySelector('.lane [aria-pressed=true]').focus({preventScroll:true});
         };
         lane.append(button);
     });
