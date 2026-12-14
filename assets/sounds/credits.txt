@@ -1,0 +1,18 @@
+House Kit · MP3 files unchanged from @teropa/drumkit
+https://github.com/teropa/drumkit/tree/master/src/assets
+DWSD — Deep House Drum kit · Creative Commons Attribution
+https://freesound.org/people/DWSD/packs/11575/
+https://creativecommons.org/licenses/by/3.0/
+stomachache — Analog Cymbal · CC0
+https://freesound.org/people/stomachache/sounds/140153/
+Karman Lyne — 808 toms · CC0
+https://freesound.org/people/Karman_Lyne/sounds/520168/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Tones · Nicholaus P. Brosowsky / nbrosowsky, tonejs-instruments
+https://github.com/nbrosowsky/tonejs-instruments/tree/master/samples
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+Instrument and pitch in filenames. Trimmed, faded and converted to mono MP3.
+
+Pulse · original synthesized drums, effects, bass, plucks and stabs for this project.
+기본 · existing kick, snare and hihat M4A files in the original project.

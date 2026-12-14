@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="UTF-8">
 <title>한마디만 할게</title>
 <link rel="stylesheet" href="./assets/css/normalize.css" />
@@ -38,85 +39,24 @@
 
     *{box-sizing: border-box;}
 
-    html, body{
-        font-family: Pretendard;
-        min-width: 280px;
-        -webkit-touch-callout: none;
-        -webkit-tap-highlight-color:rgba(0, 0, 0, 0);
-    }
-
-    body > div{
-        max-width: 700px;
-        margin: 0 auto;
-        padding: 10px 20px;
-    }
-    button { padding: 10px 20px; font-size: 16px; margin-right: 10px; }
-    #result { margin-top: 20px; font-size: 18px; }
-    .controls {
-        /* display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        margin-top: 15px; */
-    }
-
-    .note-list{
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-    }
-    .note-list label{
-        margin-right: 8px;
-        margin-bottom: 8px;
-        cursor: pointer;
-    }
-    .note-list label input{display: none;}
-    .note-list label input + strong{
-        width: 80px;
-        height: 32px;
-        background: #fff;
-        color: #888;
-        border: 1px solid #888;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 5px;
-        box-sizing: border-box;
-    }
-    .note-list label input:checked + strong{
-        color: orange;
-        border: 1px solid orange;
-        box-shadow: 0 1px 2px orange;
-    }
-    .create-btn{
-        width: 80px;
-        line-height: 32px;
-        margin-bottom: 8px;
-        padding: 0;
-        cursor: pointer;
-
-        border-radius: 5px;
-        border: 0;
-        color: #fff;
-        background: orange;
-    }
-
-    .bpm-controls{
-        display: flex;
-        align-items: center;
-    }
-    .bpm-controls > *{
-        margin-right: 8px;
-    }
-    .bpm-controls input[type="range"]{
-    }
-    .bpm-controls input[type="number"]{
-        width: 80px;
-        height: 40px;
-    }
-
-
-
-
+    body { font-family: Pretendard, sans-serif; background:#101118; color:#f5f6fa; }
+    body > div { max-width:850px; margin:auto; padding:20px; }
+    button,select,input { font:inherit; accent-color:#a997ff; }
+    button,select,#bpmInput,#query { background:#242633; border:1px solid #414456; color:inherit; border-radius:10px; padding:11px; cursor:pointer; }
+    button:hover,button:focus-visible { border-color:#b7a6ff; }
+    .controls,.note-list,.bpm-controls,.filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+    .controls { margin:16px 0; }
+    #bpmInput { width:60px; }
+    #result,#bank { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); }
+    #bank { max-height:340px; overflow:auto; margin:14px 0; padding:3px; }
+    #result button { text-align:left; background:#30294b; }
+    #result small { display:block; margin-bottom:6px; }
+    #result [aria-pressed=true],#play { background:#b8a5ff; color:#11121a; }
+    #bank [aria-pressed=true] { border-color:#77ecc6; color:#77ecc6; }
+    p,a,small { color:#b9bfd4; }
+    #result small { color:inherit; }
+    #query { width:150px; }
+    #message { min-height:1.3em; color:#77ecc6; }
 </style>
 </head>
 <body>
@@ -140,29 +80,25 @@
                 <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
                 <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
             </div>
-            <button onclick="playMeasure()">재생</button>
+            <button id="play">재생</button>
+            <label><input type="checkbox" id="loop" checked> 반복</label>
         </div>
-        
-        
         <div id="result"></div>
+        <h2>사운드 라이브러리</h2>
+        <p>음표를 선택하고 샘플을 눌러 들어보세요. 마음에 들면 선택한 음표에 적용하세요.</p>
+        <div class="filters">
+            <select id="category" aria-label="샘플 분류"></select>
+            <input id="query" type="search" placeholder="샘플 검색" aria-label="샘플 검색">
+            <button id="apply" disabled>적용</button>
+        </div>
+        <div id="message" role="status"></div>
+        <div id="bank"></div>
+        <a href="assets/sounds/credits.txt">샘플 출처 및 라이선스</a>
     </div>
-
+<script src="samples.js"></script>
 <script>
 let currentMeasure = [];
 let bpm = 120;
-let audioCtx;
-const buffers = {
-    kick: null,
-    snare: null,
-    hihat: null,
-};
-
-const soundList = [];
-for(let key in buffers) soundList.push(key);
-
-let snareBuffer = null;
-let currentSources = [];
-
 const bpmRange = document.getElementById("bpmRange");
 const bpmInput = document.getElementById("bpmInput");
 
@@ -215,93 +151,14 @@ function generateMeasure() {
         remaining -= choice.value;
     }
 
-    currentMeasure = measure;
-    document.getElementById("result").innerText = measure.map(n => n.name).join(" | ");
-}
-
-// m4a 파일 로드
-async function loadSounds() {
-    if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    // 이미 로드했으면 다시 안 함
-
-    if(buffers.kick && buffers.snare && buffers.hihat) return;
-
-    for(let key in buffers){
-        if (!buffers[key]){
-            const res = await fetch(`./assets/sounds/${key}.m4a`);
-            const data = await res.arrayBuffer();
-            buffers[key] = await audioCtx.decodeAudioData(data);
-        }
-    }
-}
-
-// 특정 시점에 스네어 재생
-function playSound(time, sound) {
-
-    if (!buffers[sound]) return;
-
-    const source = audioCtx.createBufferSource();
-    source.buffer = buffers[sound];
-    source.connect(audioCtx.destination);
-    source.start(time);
-
-    // 🔥 관리용 배열에 넣기
-    currentSources.push(source);
-
-    // 재생 끝난 소스는 자동으로 배열에서 제거
-    source.onended = () => {
-        currentSources = currentSources.filter(s => s !== source);
-    };
-    // if (!snareBuffer) return;
-
-    // const source = audioCtx.createBufferSource();
-    // source.buffer = snareBuffer;
-    // source.connect(audioCtx.destination);
-    // source.start(time);
-
-    // // 🔥 관리용 배열에 넣기
-    // currentSources.push(source);
-
-    // // 재생 끝난 소스는 자동으로 배열에서 제거
-    // source.onended = () => {
-    //     currentSources = currentSources.filter(s => s !== source);
-    // };
-}
-
-async function playMeasure() {
-    if (!currentMeasure.length) {
-        alert("먼저 리듬을 생성하세요!");
-        return;
-    }
-    
-    if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-
-
-    await loadSounds();
-
-    // 🔥 이전 재생 중지
-    try {
-        currentSources.forEach(src => src.stop());
-    } catch (e) {
-        console.warn("stop error:", e);
-    }
-    currentSources = [];
-
-    bpm = parseInt(bpmRange.value, 10) || 120;
-
-    let startTime = audioCtx.currentTime;
-    let tickDuration = (60 / bpm) / 48; // 1 tick = 1/48박
-
-    let cursor = 0;
-    currentMeasure.forEach(note => {
-        playSound(startTime + cursor * tickDuration, soundList[Math.floor(Math.random() * soundList.length)]);
-        cursor += note.value;
-    });
+    stopPlayback();
+    const drums = samples.filter(s => ['Kick','Hat','Clap','Snare'].includes(s.group));
+    currentMeasure = measure.map(note => ({
+        ...note, sample: drums[Math.floor(Math.random() * drums.length)]
+    }));
+    selectNote(0);
 }
 </script>
+<script src="player.js"></script>
 </body>
 </html>
