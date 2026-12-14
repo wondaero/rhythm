@@ -67,7 +67,14 @@
     button:disabled { opacity:.45; cursor:default; }
     #lengths[hidden] { display:none; }
     #lengths { width:100%; padding:14px; background:#242633; border-radius:12px; }
-    #lengths label { cursor:pointer; padding:6px; }
+    .lengthGroup { display:flex; gap:5px; width:100%; }
+    .noteCheck { flex:1 1 0; min-width:0; padding:0; min-height:42px; font-size:14px; }
+    #lengths .noteCheck { padding:0; }
+    #loop { min-height:44px; }
+    #loop[aria-pressed=true], .noteCheck[aria-pressed=true] {
+        background:#b8a5ff; border-color:#b8a5ff; color:#11121a; font-weight:700;
+    }
+    #result .muteTrack[aria-pressed=true] { color:#301812; background:#ffb6a5; }
     #allowed[aria-expanded=true] { border-color:#77ecc6; }
     .create-btn { color:#77ecc6; }
     #score { background:#11121c; color:#f5f6fa; border:1px solid #393b50; border-radius:14px; }
@@ -112,7 +119,7 @@
     header h1 { font-size:21px; margin:0; }
     header .controls { margin:0; gap:6px; }
     header .controls:has(#allowed) { display:contents; }
-    header #lengths { order:5; padding:8px; gap:4px; }
+    header #lengths { order:5; padding:8px; gap:6px; max-height:32dvh; overflow:auto; }
     header button, header #bpmInput { padding:9px; }
     header .bpm-controls { flex:1; min-width:0; flex-wrap:nowrap; gap:6px; }
     header #bpmRange { min-width:30px; flex:1; }
@@ -200,9 +207,9 @@
     .headline #saved { display:block; font-size:11px; text-align:left; margin-top:3px; }
     .headline button { flex:none; }
     #lengths .notation { width:100%; margin:0; }
-    .muteTrack { cursor:pointer; padding:8px 0; }
+
     #result .mutedTrack { background:#15151b; box-shadow:inset 4px 0 #ff997f; }
-    #result .mutedTrack .title, #result .mutedTrack .muteTrack { color:#ffb6a5; }
+    #result .mutedTrack .title { color:#ffb6a5; }
     .mutedTrack .instruments, .mutedTrack .level, .mutedTrack .lane button:not([aria-pressed=true]) {
         filter:grayscale(1); opacity:.6;
     }
@@ -212,6 +219,7 @@
     #result .lane .mutedNote { min-width:102px; }
     #result #muteNote[aria-pressed=true] { background:#ffb6a5; color:#301812; }
     #result .mutedTrack .lane button[aria-pressed=true] { outline:2px solid #ff997f; outline-offset:-3px; }
+    button { -webkit-tap-highlight-color:transparent; }
     button:not(:disabled):active { transform:scale(.96); filter:brightness(1.3); }
     #result button:focus-visible { outline:2px solid white; outline-offset:-3px; }
 </style>
@@ -236,12 +244,6 @@
                 <button id="noteMode" aria-pressed="false">분음표</button>
             </div>
         </div>
-                <strong class="group">일반</strong>
-                <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
-                <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
-                <label><input type="checkbox" class="noteCheck" value="8" checked> <strong>8분음표</strong></label>
-                <label><input type="checkbox" class="noteCheck" value="16" checked> <strong>16분음표</strong></label>
-                <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
             </div>
         </div>
 
@@ -252,7 +254,7 @@
                 <input type="number" id="bpmInput" aria-label="BPM" inputmode="numeric" onchange="updateBpmLabelByInput(event)" value="120">
             </div>
             <button id="play">재생</button>
-            <label><input type="checkbox" id="loop" checked> 반복</label>
+            <button id="loop" aria-pressed="true">반복</button>
         </div>
         <div class="controls">
             <button id="add">＋ 트랙 추가</button>
@@ -317,7 +319,7 @@
                     <button class="lock" aria-pressed="false">잠금</button>
                     <button class="clearBar">한 마디 비우기</button>
                     <small class="pending"></small>
-                    <label class="muteTrack"><input type="checkbox"> 음소거</label>
+                    <button class="muteTrack" aria-pressed="false">음소거</button>
                     <div class="level">트랙 음량
                         <input type="range" min="0" max="100" aria-label="트랙 음량">
                         <input class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="트랙 음량 직접 입력">%
@@ -385,7 +387,7 @@ function updateBpmLabelByInput(e) {
 
 
 function getActiveNotes() {
-  const checkedValues = Array.from(document.querySelectorAll(".noteCheck:checked"))
+  const checkedValues = Array.from(document.querySelectorAll(".noteCheck[aria-pressed=true]"))
     .map(cb => cb.value);
   return patterns.filter(n => checkedValues.includes(n.key));
 }

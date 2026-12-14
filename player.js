@@ -114,7 +114,7 @@ async function playMeasure() {
         if (next < now) next = now;
         while (next < now + 0.1) {
             if (index === 192) {
-                if (!byId('loop').checked) {
+                if (byId('loop').getAttribute('aria-pressed') !== 'true') {
                     run.timer = setTimeout(stopPlayback, (next - now) * 1000);
                     return;
                 }
@@ -263,11 +263,13 @@ function renderTrack(track) {
             edit.focus();
         }
     };
-    const [mute, volume] = row.querySelectorAll('.controls input');
+    const mute = row.querySelector('.muteTrack');
+    const volume = row.querySelector('.controls input[type=range]');
     row.classList.toggle('mutedTrack', track.muted);
-    mute.checked = track.muted;
-    mute.onchange = () => {
-        track.muted = mute.checked;
+    mute.setAttribute('aria-pressed', !!track.muted);
+    mute.onclick = () => {
+        track.muted = !track.muted;
+        mute.setAttribute('aria-pressed', track.muted);
         row.classList.toggle('mutedTrack', track.muted);
         updateGain(track);
     };

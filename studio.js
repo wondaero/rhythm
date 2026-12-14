@@ -16,7 +16,7 @@ function saveProject() {
             notes: notes.map(({sample, ...note}) => ({...note, sound: sample.id || sample.url}))
         })),
         serial, selected, showNoteNames, active: tracks.indexOf(active),
-        bpm: bpmRange.value, loop: byId('loop').checked,
+        bpm: bpmRange.value, loop: byId('loop').getAttribute('aria-pressed') === 'true',
         lengths: getActiveNotes().map(n => n.key)
     };
     try {
@@ -45,9 +45,9 @@ function restoreProject() {
     serial = data.serial;
     bpmRange.value = data.bpm;
     updateBpmLabel();
-    byId('loop').checked = data.loop;
+    byId('loop').setAttribute('aria-pressed', data.loop);
     for (const box of document.querySelectorAll('.noteCheck')) {
-        box.checked = data.lengths.includes(box.value);
+        box.setAttribute('aria-pressed', data.lengths.includes(box.value));
     }
     selectNote(data.selected, tracks[data.active] || null);
     setNotation(data.showNoteNames === true);
@@ -99,7 +99,7 @@ async function initStudio() {
         studio.addEventListener('input', saveProject);
         studio.addEventListener('change', saveProject);
         studio.addEventListener('click', event => {
-            if (event.composedPath().some(el => el.matches?.('.notation, #result, #editor, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
+            if (event.composedPath().some(el => el.matches?.('#lengths, #loop, #result, #editor, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
         });
     } catch {
         saved.textContent = '복원 실패 · 기존 작업 보호를 위해 자동 저장을 껐어요. 저장 권한을 확인하고 다시 로드하세요.';

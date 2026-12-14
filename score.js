@@ -28,7 +28,7 @@ function setNotation(useNotes) {
     byId('noteMode').setAttribute('aria-pressed', useNotes);
     for (const box of lengths.querySelectorAll('.noteCheck')) {
         const pattern = patterns.find(item => item.key === box.value);
-        box.nextElementSibling.textContent = durationLabel(expandPattern(pattern)[0]);
+        box.textContent = durationLabel(expandPattern(pattern)[0]);
     }
     renderDurations();
     if (active) selectNote(selected);
@@ -36,22 +36,33 @@ function setNotation(useNotes) {
 
 // Pattern values span the whole group. Playback uses individual note values.
 const patterns = allNotes.map(n => ({...n, key:n.name, kind:'normal'}));
-for (const [kind, title] of [['triplet','셋잇단음표 · 3개씩'], ['dotted','점음표']]) {
+function togglePressed(event) {
+    const button = event.currentTarget;
+    button.setAttribute('aria-pressed', button.getAttribute('aria-pressed') !== 'true');
+}
+document.getElementById('loop').onclick = togglePressed;
+
+for (const [kind, title] of [['normal','일반'], ['triplet','셋잇단음표 · 3개씩'], ['dotted','점음표']]) {
     const heading = document.createElement('strong');
     heading.className = 'group';
     heading.textContent = title;
-    lengths.append(heading);
+    const group = document.createElement('div');
+    group.className = 'lengthGroup';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', title);
+    lengths.append(heading, group);
     for (const {name, value} of allNotes) {
         if (kind === 'triplet' && name === '2') continue;
-        const key = kind + name;
-        patterns.push({name, key, kind, value:value * (kind === 'triplet' ? 2 : 1.5)});
-        const label = document.createElement('label');
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.className = 'noteCheck';
-        box.value = key;
-        label.append(box, document.createElement('strong'));
-        lengths.append(label);
+        const key = kind === 'normal' ? name : kind + name;
+        if (kind !== 'normal') {
+            patterns.push({name, key, kind, value:value * (kind === 'triplet' ? 2 : 1.5)});
+        }
+        const button = document.createElement('button');
+        button.className = 'noteCheck';
+        button.value = key;
+        button.setAttribute('aria-pressed', kind === 'normal');
+        button.onclick = togglePressed;
+        group.append(button);
     }
 }
 
