@@ -188,6 +188,7 @@
     #picker[open] { display:flex; flex-direction:column; box-sizing:border-box; width:min(94vw,560px);
         max-width:none; max-height:92dvh; padding:16px; gap:10px; }
     .pickerHead { justify-content:space-between; font-size:19px; }
+    #picker.previewOnly .controls { display:none; }
     #picker .controls, #picker #message, #picker #bank { margin:0; }
     #picker .controls, #picker a, #targetNote { font-size:14px; color:#bdc3db; }
     #picker .filters > * { min-width:0; flex:1; }
@@ -235,7 +236,7 @@
         <small id="randomWarning" role="status" hidden></small>
         </header>
         <div class="notation">
-            <span>리듬 블록을 눌러 상세 편집</span>
+            <button id="browse" aria-haspopup="dialog">악기 목록</button>
             <div role="group" aria-label="리듬 표기">
                 <button id="beatMode" aria-pressed="true">박</button>
                 <button id="noteMode" aria-pressed="false">분음표</button>
@@ -304,7 +305,7 @@
                 </div>
                 <div class="instruments">
                     <div class="recent" role="group" aria-label="최근 사용한 악기"></div>
-                    <button class="openSounds" aria-label="악기 추가">＋ 추가</button>
+                    <button class="openSounds" aria-label="악기 추가">＋ 악기 추가</button>
                 </div>
                 <div class="lane"></div>
             </section>

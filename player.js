@@ -340,7 +340,7 @@ async function audition(sample) {
         await load(sample);
         if (id !== requestId || candidate !== sample || !picker.open) return;
         preview = trigger(sample, audioCtx.currentTime);
-        apply.disabled = !active;
+        apply.disabled = apply.hidden || !active;
         message.textContent = sample.group + ' · ' + sample.name;
     } catch {
         if (candidate === sample) message.textContent = '샘플을 불러오지 못했어요. 다시 선택해 주세요.';
@@ -367,17 +367,26 @@ category.add(new Option('전체 ' + samples.length + '개', ''));
 for (const group of new Set(samples.map(s => s.group))) category.add(new Option(group, group));
 category.onchange = query.oninput = renderBank;
 play.onclick = playMeasure;
+function openPicker(track = null) {
+    const previewOnly = !track;
+    if (track && track !== active) selectNote(0, track);
+    picker.classList.toggle('previewOnly', previewOnly);
+    byId('pickerTitle').textContent = previewOnly ? '악기 목록' : '악기 추가';
+    byId('targetNote').textContent = previewOnly ? '미리 듣기 전용' : track.name + ' · ' + (selected + 1) + '번에 적용';
+    category.value = query.value = '';
+    message.textContent = '악기를 눌러 미리 들어보세요.';
+    candidate = null;
+    apply.hidden = previewOnly;
+    apply.disabled = true;
+    renderBank();
+    picker.showModal();
+}
+byId('browse').onclick = () => openPicker();
+
+const recentLimit = 10;
 function renderInstruments(row, track) {
-    track.recent ??= [...new Set(track.notes.map(n => n.sample))];
-    row.querySelector('.openSounds').onclick = () => {
-        if (track !== active) selectNote(0, track);
-        byId('targetNote').textContent = active.name + ' · ' + (selected + 1) + '번에 적용';
-        category.value = query.value = '';
-        message.textContent = '악기를 눌러 미리 들어보세요.';
-        apply.disabled = true;
-        renderBank();
-        picker.showModal();
-    };
+    track.recent = (track.recent ?? [...new Set(track.notes.map(n => n.sample))]).slice(0, recentLimit);
+    row.querySelector('.openSounds').onclick = () => openPicker(track);
     const list = row.querySelector('.recent');
     for (const sample of track.recent) {
         const button = document.createElement('button');
@@ -400,13 +409,13 @@ async function useSample(track, index, sample) {
     }
     if (id !== requestId || !tracks.includes(track) || track.notes[index] !== note || !samples.includes(sample)) return;
     Object.assign(note, {sample, rest:false});
-    track.recent = [sample, ...track.recent.filter(s => s !== sample)];
+    track.recent = [sample, ...track.recent.filter(s => s !== sample)].slice(0, recentLimit);
     selectNote(index, track);
     saveProject();
 }
 
 apply.onclick = () => {
-    if (!candidate) return;
+    if (apply.hidden || !candidate) return;
     useSample(active, selected, candidate);
     picker.close();
 };
