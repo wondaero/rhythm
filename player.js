@@ -33,14 +33,32 @@ async function load(sample) {
     await loads.get(sample);
 }
 
-function trigger(sample, time, output = audioCtx.destination) {
+const noteVolume = byId('noteVolume');
+const hitLevels = new Map();
+function hitGain(note) {
+    return 0.55 * (note?.volume ?? 100) / 100;
+}
+noteVolume.oninput = () => {
+    const note = active.notes[selected];
+    note.volume = Number(noteVolume.value);
+    byId('noteLevel').value = note.volume + '%';
+    for (const hit of hitLevels.values()) {
+        if (hit.note === note) hit.gain.setTargetAtTime(hitGain(note), audioCtx.currentTime, 0.005);
+    }
+};
+
+function trigger(sample, time, output = audioCtx.destination, note) {
     const source = audioCtx.createBufferSource();
     source.buffer = buffers.get(sample);
     const gain = audioCtx.createGain();
-    gain.gain.value = 0.55;
+    gain.gain.value = hitGain(note);
+    if (note) hitLevels.set(source, {note, gain:gain.gain});
     source.connect(gain).connect(output);
     currentSources.add(source);
-    source.onended = () => currentSources.delete(source);
+    source.onended = () => {
+        currentSources.delete(source);
+        hitLevels.delete(source);
+    };
     source.start(time);
     return source;
 }
@@ -51,6 +69,7 @@ function stopPlayback() {
     session = null;
     for (const source of currentSources) source.stop();
     currentSources.clear();
+    hitLevels.clear();
     play.textContent = '재생';
 }
 
@@ -88,7 +107,7 @@ async function playMeasure() {
             for (const track of tracks) {
                 let start = 0;
                 for (const note of run.previous.get(track) || track.notes) {
-                    if (start === index && !note.rest) trigger(note.sample, next, track.gain);
+                    if (start === index && !note.rest) trigger(note.sample, next, track.gain, note);
                     start += note.value;
                 }
             }
@@ -140,6 +159,8 @@ function selectNote(index, track = active) {
     selected = index;
     active = track;
     const score = byId('score');
+    noteVolume.value = track.notes[index].volume ?? 100;
+    byId('noteLevel').value = noteVolume.value + '%';
     apply.textContent = track.name + ' · ' + (index + 1) + '번에 적용';
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
     byId('remove').disabled = tracks.length === 1;
@@ -219,9 +240,12 @@ function renderTrack(track) {
         track.muted = mute.checked;
         updateGain(track);
     };
+    const level = row.querySelector('output');
     volume.value = track.volume;
+    level.value = track.volume + '%';
     volume.oninput = () => {
         track.volume = Number(volume.value);
+        level.value = track.volume + "%";
         updateGain(track);
     };
     const lane = row.querySelector('.lane');
@@ -259,8 +283,9 @@ byId('add').onclick = () => {
 byId('remove').onclick = () => {
     if (!confirm(active.name + ' 트랙을 삭제할까요?')) return;
     active.gain?.disconnect();
-    tracks.splice(tracks.indexOf(active), 1);
-    selectNote(0, tracks[0]);
+    const index = tracks.indexOf(active);
+    tracks.splice(index, 1);
+    selectNote(0, tracks[index] || tracks[index - 1]);
 };
 
 async function audition(sample) {
@@ -310,3 +335,8 @@ apply.onclick = () => {
 };
 renderBank();
 selectNote(0);
+
+const header = document.querySelector('header');
+new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px');
+}).observe(header);

@@ -85,7 +85,7 @@ function drawScore(track, selectedIndex) {
         ${track.notes.map((note,i) => `<g transform="translate(${48+(i+.5)*step} 0)"
             role="button" tabindex="0" aria-pressed="${i===selectedIndex}">
             <rect x="${-step/2}" width="${step}" height="106" fill="transparent"/>
-            ${i===selectedIndex ? '<rect x="-16" y="12" width="35" height="82" rx="8" fill="#82f1d0" stroke="#12735d" stroke-width="2"/>' : ''}
+            ${i===selectedIndex ? '<rect x="-16" y="12" width="35" height="82" rx="8" fill="#82f1d0" fill-opacity=".5" stroke="#12735d" stroke-width="2"/>' : ''}
             ${rhythmSymbol(note)}
             ${note.dotted ? '<circle cx="13" cy="65" r="2.5"/>' : ''}
             ${note.part === 1 ? `<path stroke="currentColor" fill="none" d="M-${step} 14 v-6 H-9 M9 8 H${step} v6"/>
@@ -143,15 +143,16 @@ function randomize(targets) {
     for (const track of editable) {
         // Keep the playing bar intact while editing and saving the next one.
         if (session && !session.previous.has(track)) session.previous.set(track, track.notes);
-        const sounds = track.notes.filter(note => !note.rest).map(note => note.sample);
-        if (!sounds.length) sounds.push(track.notes[0].sample);
+        const sounds = track.notes.filter(note => !note.rest);
+        if (!sounds.length) sounds.push(track.notes[0]);
         const notes = [];
         let remaining = 192;
         while (remaining) {
             const choices = options[remaining];
             const note = choices[Math.floor(Math.random() * choices.length)];
             for (const hit of expandPattern(note)) {
-                notes.push({...hit, sample:sounds[notes.length % sounds.length]});
+                const {sample, volume} = sounds[notes.length % sounds.length];
+                notes.push({...hit, sample, volume});
             }
             remaining -= note.value;
         }
@@ -179,7 +180,7 @@ function writeNote(duration) {
     }
     const sample = active.notes[selected].sample;
     const insert = expandPattern(duration).map((hit, i) => ({
-        ...hit, sample:hit.part != null && active.notes[start+i]?.part === i ? active.notes[start+i].sample : sample,
+        ...hit, volume:active.notes[start + (hit.part || 0)]?.volume ?? 100, sample:hit.part != null && active.notes[start+i]?.part === i ? active.notes[start+i].sample : sample,
         rest:byId('writeRest').checked
     }));
     const next = start + insert.length;

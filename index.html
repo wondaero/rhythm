@@ -92,10 +92,44 @@
     #scoreTitle { overflow-wrap:anywhere; }
     #result #editor button { background:#30294b; }
     #apply { overflow-wrap:anywhere; max-width:100%; }
+    html { scroll-padding-top:calc(var(--header-height, 150px) + 12px); }
+    body > div { padding-top:calc(var(--header-height, 150px) + 12px); }
+    header {
+        position:fixed; inset:0 0 auto; z-index:10; background:#101118;
+        padding:10px max(12px, (100vw - 850px)/2); border-bottom:1px solid #414456;
+        display:flex; align-items:center; flex-wrap:wrap; gap:10px;
+        max-height:52dvh; overflow:auto;
+    }
+    header h1 { font-size:21px; margin:0; }
+    header .controls { margin:0; gap:6px; }
+    header .controls:has(#allowed) { display:contents; }
+    header #lengths { order:5; padding:8px; gap:4px; }
+    header button, header #bpmInput { padding:9px; }
+    header .bpm-controls { flex:1; min-width:0; flex-wrap:nowrap; gap:6px; }
+    header #bpmRange { min-width:30px; flex:1; }
+    header #bpmInput { width:46px; }
+    @media (max-width:650px) {
+        body > div { padding-inline:12px; }
+        header { gap:8px; }
+        header #saved { flex:1; font-size:11px; text-align:right; }
+        header .controls:has(#play) { width:100%; order:3; }
+        header .controls:has(#add) { margin-left:auto; }
+        header button { font-size:14px; }
+        header h1 { flex-basis:45%; font-size:18px; }
+        header #saved { min-width:45%; }
+    }
+    .level { display:flex; align-items:center; gap:8px; font-size:14px; flex:1 0 185px; }
+    .level input { min-width:0; width:80px; flex:1; }
+    .level output { min-width:42px; text-align:right; font-variant-numeric:tabular-nums; }
+    #score .level { margin:14px 0 4px; }
+    #noteVolume { accent-color:#14745e; }
+    #staff { margin-bottom:18px; }
+    #result #remove { display:block; margin:16px 0 0 auto; color:white; background:#bf243d; border-color:#aa1b32; }
 </style>
 </head>
 <body>
     <div>
+        <header>
         <h1>한마디만 할게</h1>
         <small id="saved" role="status">작업 불러오는 중…</small>
         
@@ -111,8 +145,28 @@
                 <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
             </div>
         </div>
+
+        <div class="controls">
+            <div class="bpm-controls">
+                <strong>BPM</strong>
+                <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
+                <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
+            </div>
+            <button id="play">재생</button>
+            <label><input type="checkbox" id="loop" checked> 반복</label>
+        </div>
+        <div class="controls">
+            <button id="add">＋ 트랙 추가</button>
+
+
+        </div>
+        </header>
         <aside id="score">
             <strong id="scoreTitle"></strong>
+            <label class="level">음표 음량
+                <input type="range" id="noteVolume" min="0" max="100">
+                <output for="noteVolume" id="noteLevel"></output>
+            </label>
             <div id="staff"></div>
             <div id="editor">
                 <button id="rest">쉼표 전환</button>
@@ -126,22 +180,8 @@
                 <button id="clearBar">한 마디 비우기</button>
             </div>
             <div id="hint" role="status">악보에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.</div>
+            <button id="remove">트랙 삭제</button>
         </aside>
-        
-        <div class="controls">
-            <div class="bpm-controls">
-                <strong>BPM</strong>
-                <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
-                <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
-            </div>
-            <button id="play">재생</button>
-            <label><input type="checkbox" id="loop" checked> 반복</label>
-        </div>
-        <div class="controls">
-            <button id="add">＋ 트랙 추가</button>
-            <button id="remove">선택 트랙 삭제</button>
-
-        </div>
         <div id="result"></div>
         <template id="row">
             <section>
@@ -156,7 +196,10 @@
                     <button class="lock" aria-pressed="false">잠금</button>
                     <small class="pending"></small>
                     <label><input type="checkbox"> 음소거</label>
-                    <input type="range" min="0" max="100" aria-label="트랙 음량">
+                    <label class="level">트랙 음량
+                        <input type="range" min="0" max="100" aria-label="트랙 음량">
+                        <output></output>
+                    </label>
                 </div>
                 <div class="lane"></div>
             </section>
