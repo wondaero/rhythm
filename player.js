@@ -47,6 +47,7 @@ function trigger(sample, time, output = audioCtx.destination) {
 
 function stopPlayback() {
     clearTimeout(session?.timer);
+    finishBar();
     session = null;
     for (const source of currentSources) source.stop();
     currentSources.clear();
@@ -55,7 +56,7 @@ function stopPlayback() {
 
 async function playMeasure() {
     if (session) return stopPlayback();
-    const run = {};
+    const run = {previous: new Map()};
     session = run;
     play.textContent = '정지';
     try {
@@ -80,12 +81,13 @@ async function playMeasure() {
                     run.timer = setTimeout(stopPlayback, (next - now) * 1000);
                     return;
                 }
+                finishBar();
                 index = 0;
             }
             // One shared 32nd-note clock keeps every lane on the same bar.
             for (const track of tracks) {
                 let start = 0;
-                for (const note of track.notes) {
+                for (const note of run.previous.get(track) || track.notes) {
                     if (start === index * 6 && !note.rest) trigger(note.sample, next, track.gain);
                     start += note.value;
                 }
@@ -137,6 +139,7 @@ function updateGain(track) {
 function selectNote(index, track = active) {
     selected = index;
     active = track;
+    if (!byId("score").hidden) drawScore(track, index);
     apply.textContent = track.name + ' · ' + (index + 1) + '번에 적용';
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
     byId('remove').disabled = tracks.length === 1;
@@ -153,6 +156,17 @@ function renderTrack(track) {
     row.classList.toggle('active', track === active);
     const title = row.querySelector('.title');
     title.textContent = track.name;
+    const shuffle = row.querySelector('.shuffle');
+    const lock = row.querySelector('.lock');
+    shuffle.disabled = !!track.locked;
+    lock.setAttribute('aria-pressed', !!track.locked);
+    lock.textContent = track.locked ? '잠금 해제' : '잠금';
+    lock.onclick = () => {
+        track.locked = !track.locked;
+        selectNote(selected);
+    };
+    shuffle.onclick = () => randomize([track]);
+    if (session?.previous.has(track)) row.querySelector('.pending').textContent = '다음 마디부터';
     title.onclick = () => selectNote(0, track);
     const [mute, volume] = row.querySelectorAll('input');
     mute.checked = track.muted;

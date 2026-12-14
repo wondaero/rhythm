@@ -8,8 +8,8 @@ let db;
 
 function saveProject() {
     const project = {
-        tracks: tracks.map(({name, volume, muted, notes}) => ({
-            name, volume, muted,
+        tracks: tracks.map(({name, volume, muted, locked, notes}) => ({
+            name, volume, muted, locked,
             notes: notes.map(({sample, ...note}) => ({...note, sound: sample.id || sample.url}))
         })),
         serial, selected, active: tracks.indexOf(active),
@@ -93,7 +93,7 @@ async function initStudio() {
         studio.addEventListener('input', saveProject);
         studio.addEventListener('change', saveProject);
         studio.addEventListener('click', event => {
-            if (event.composedPath().some(el => el.matches?.('#result, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
+            if (event.composedPath().some(el => el.matches?.('#result, #editor, #staff, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
         });
     } catch {
         saved.textContent = '복원 실패 · 기존 작업 보호를 위해 자동 저장을 껐어요. 저장 권한을 확인하고 다시 로드하세요.';
@@ -175,7 +175,7 @@ recordButton.onclick = async () => {
 
 byId('discard').onclick = async () => {
     const sample = candidate;
-    if (tracks.some(t => t.notes.some(n => n.sample === sample))) {
+    if (tracks.some(t => t.notes.concat(session?.previous.get(t) || []).some(n => n.sample === sample))) {
         micStatus.textContent = '트랙에서 사용 중이에요. 쉼표를 포함해 다른 소리로 교체한 뒤 삭제하세요.';
         return;
     }

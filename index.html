@@ -65,6 +65,20 @@
     #result .silent { background:#232633; color:#b9bfd4; }
     #result .title { color:#77ecc6; background:transparent; }
     button:disabled { opacity:.45; cursor:default; }
+    #lengths[hidden] { display:none; }
+    #lengths { width:100%; padding:14px; background:#242633; border-radius:12px; }
+    #lengths label { cursor:pointer; padding:6px; }
+    #allowed[aria-expanded=true] { border-color:#77ecc6; }
+    .create-btn { color:#77ecc6; }
+    #score { background:#f6f5ff; color:#222039; padding:16px; border-radius:14px; }
+    #staff { overflow-x:auto; }
+    #staff svg { display:block; margin:auto; }
+    #staff g { cursor:pointer; }
+    #staff g:hover, #staff g:focus { color:#6842ca; }
+    #editor, #durations { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    #editor button { color:white; padding:10px; }
+    #hint { margin-top:10px; font-size:14px; line-height:1.5; }
+    .pending:empty { display:none; }
 </style>
 </head>
 <body>
@@ -73,15 +87,26 @@
         <small id="saved" role="status">작업 불러오는 중…</small>
         
         <div class="controls">
-            <div class="note-list">
+            <button id="allowed" aria-expanded="false" aria-controls="lengths">허용 음표</button>
+            <button onclick="randomize(tracks)" class="create-btn"><strong>전체 랜덤</strong></button>
+            <div id="lengths" class="note-list" hidden>
                 <label><input type="checkbox" class="noteCheck" value="2" checked> <strong>2분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="4" checked> <strong>4분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="8" checked> <strong>8분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="16" checked> <strong>16분음표</strong></label>
                 <label><input type="checkbox" class="noteCheck" value="32" checked> <strong>32분음표</strong></label>
             </div>
-            <button onclick="generateMeasure()" class="create-btn"><strong>선택 트랙 랜덤 생성</strong></button>
         </div>
+        <aside id="score">
+            <strong id="scoreTitle"></strong>
+            <div id="staff"></div>
+            <div id="editor">
+                <label><input id="writeRest" type="checkbox"> 쉼표 입력</label>
+                <span id="durations"></span>
+                <button id="clearBar">한 마디 비우기</button>
+            </div>
+            <div id="hint" role="status">악보에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.</div>
+        </aside>
         
         <div class="controls">
             <div class="bpm-controls">
@@ -102,6 +127,9 @@
             <section>
                 <div class="controls">
                     <button class="title"></button>
+                    <button class="shuffle">랜덤</button>
+                    <button class="lock" aria-pressed="false">잠금</button>
+                    <small class="pending"></small>
                     <label><input type="checkbox"> 음소거</label>
                     <input type="range" min="0" max="100" aria-label="트랙 음량">
                 </div>
@@ -163,28 +191,8 @@ function getActiveNotes() {
   return allNotes.filter(n => checkedValues.includes(n.name));
 }
 
-function generateMeasure() {
-    let remaining = 192;
-    let measure = [];
-    const activeNotes = getActiveNotes();
-
-    if (activeNotes.length === 0) {
-        alert("최소 한 개의 음표를 선택하세요!");
-        return;
-    }
-
-    while (remaining > 0) {
-        const validNotes = activeNotes.filter(n => n.value <= remaining);
-        const choice = validNotes[Math.floor(Math.random() * validNotes.length)];
-        measure.push(choice);
-        remaining -= choice.value;
-    }
-
-    const sample = active.notes[selected].sample;
-    active.notes = measure.map(note => ({...note, sample}));
-    selectNote(0);
-}
 </script>
+<script src="score.js"></script>
 <script src="player.js"></script>
 <script src="studio.js"></script>
 </body>
