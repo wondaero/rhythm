@@ -33,7 +33,20 @@ async function load(sample) {
     await loads.get(sample);
 }
 
+function bindPercent(input, slider) {
+    input.onfocus = () => input.select();
+    input.onkeydown = event => {
+        if (event.key === 'Enter') input.blur();
+    };
+    input.oninput = () => {
+        if (input.value === '') return;
+        slider.value = input.value;
+        slider.oninput();
+    };
+    input.onblur = () => input.value = slider.value;
+}
 const noteVolume = byId('noteVolume');
+bindPercent(byId('noteLevel'), noteVolume);
 const hitLevels = new Map();
 function hitGain(note) {
     return 0.55 * (note?.volume ?? 100) / 100;
@@ -41,7 +54,7 @@ function hitGain(note) {
 noteVolume.oninput = () => {
     const note = active.notes[selected];
     note.volume = Number(noteVolume.value);
-    byId('noteLevel').value = note.volume + '%';
+    byId('noteLevel').value = note.volume;
     for (const hit of hitLevels.values()) {
         if (hit.note === note) hit.gain.setTargetAtTime(hitGain(note), audioCtx.currentTime, 0.005);
     }
@@ -159,26 +172,37 @@ function selectNote(index, track = active) {
     selected = index;
     active = track;
     const score = byId('score');
+    const remove = byId('remove');
+    if (!track) score.hidden = true;
+    byId('empty').hidden = !!track;
+    play.disabled = byId('export').disabled = document.querySelector('.create-btn').disabled = !track;
+    apply.disabled = !track || !buffers.has(candidate);
+    byId('add').disabled = tracks.length >= 8;
+    if (!track) {
+        stopPlayback();
+        byId('park').append(score, remove);
+        byId('result').replaceChildren();
+        apply.textContent = '트랙 추가 후 적용';
+        return;
+    }
     noteVolume.value = track.notes[index].volume ?? 100;
-    byId('noteLevel').value = noteVolume.value + '%';
+    byId('noteLevel').value = noteVolume.value;
     apply.textContent = track.name + ' · ' + (index + 1) + '번에 적용';
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
-    byId('remove').disabled = tracks.length === 1;
-    byId('add').disabled = tracks.length >= 8;
+
     const offsets = new Map([...document.querySelectorAll('.lane')].map(lane => [lane.track, lane.scrollLeft]));
     byId('result').replaceChildren(...tracks.map(renderTrack));
     byId('result').querySelector('section.active').append(score);
-    drawScore(track, index);
+    score.parentElement.querySelector('.track-heading').append(remove);
+    updateEditor(track, index);
     for (const lane of document.querySelectorAll('.lane')) {
         lane.scrollLeft = offsets.get(lane.track) || 0;
     }
-    // Keep both selections visible without moving the page vertically.
-    for (const strip of [score.querySelector('#staff'), score.parentElement.querySelector('.lane')]) {
-        const item = strip.querySelector('[aria-pressed=true]').getBoundingClientRect();
-        const bounds = strip.getBoundingClientRect();
-        if (item.left < bounds.left || item.right > bounds.right) {
-            strip.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
-        }
+    const strip = score.parentElement.querySelector('.lane');
+    const item = strip.querySelector('[aria-pressed=true]').getBoundingClientRect();
+    const bounds = strip.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+        strip.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
     }
 }
 
@@ -240,12 +264,13 @@ function renderTrack(track) {
         track.muted = mute.checked;
         updateGain(track);
     };
-    const level = row.querySelector('output');
+    const level = row.querySelector('.percent');
+    bindPercent(level, volume);
     volume.value = track.volume;
-    level.value = track.volume + '%';
+    level.value = track.volume;
     volume.oninput = () => {
         track.volume = Number(volume.value);
-        level.value = track.volume + "%";
+        level.value = track.volume;
         updateGain(track);
     };
     const lane = row.querySelector('.lane');
@@ -253,13 +278,25 @@ function renderTrack(track) {
     track.notes.forEach((note, i) => {
         const button = document.createElement('button');
         const label = document.createElement('small');
-        label.textContent = (i + 1) + ' · ' + noteLabel(note);
+        label.textContent = durationLabel(note);
+        button.setAttribute('aria-label', (i + 1) + '번 ' + noteLabel(note) +
+            (note.rest ? '' : ' · ' + note.sample.name));
+        if (note.part != null) button.dataset.part = note.part;
+        button.append(noteIcon(note));
         button.append(label, note.rest ? '쉼표' : note.sample.name);
         button.style.flexGrow = note.value;
         button.classList.toggle('silent', !!note.rest);
         button.setAttribute('aria-pressed', track === active && i === selected);
+        button.setAttribute('aria-controls', 'score');
+        button.setAttribute('aria-expanded', track === active && i === selected && !byId('score').hidden);
         button.onclick = () => {
+            const panel = byId('score');
+            panel.hidden = track === active && i === selected && !panel.hidden;
             selectNote(i, track);
+            const laneTop = panel.previousElementSibling.getBoundingClientRect().top;
+            if (laneTop < header.offsetHeight || (!panel.hidden && panel.getBoundingClientRect().bottom > innerHeight)) {
+                window.scrollBy(0, laneTop - header.offsetHeight - 10);
+            }
             byId('result').querySelector('.lane [aria-pressed=true]').focus({preventScroll:true});
         };
         lane.append(button);
@@ -272,10 +309,11 @@ byId('rest').onclick = () => {
     note.rest = !note.rest;
     selectNote(selected);
 };
+byId('firstTrack').onclick = () => byId('add').click();
 byId('add').onclick = () => {
     const track = makeTrack('트랙 ' + ++serial, 'Kick 2', '--------');
     // Reuse a loaded sound even when the original kick track was removed.
-    track.notes.forEach(note => note.sample = active.notes[selected].sample);
+    if (active) track.notes.forEach(note => note.sample = active.notes[selected].sample);
     tracks.push(track);
     if (session) connectTrack(track);
     selectNote(0, track);
@@ -285,7 +323,7 @@ byId('remove').onclick = () => {
     active.gain?.disconnect();
     const index = tracks.indexOf(active);
     tracks.splice(index, 1);
-    selectNote(0, tracks[index] || tracks[index - 1]);
+    selectNote(0, tracks[index] || tracks[index - 1] || null);
 };
 
 async function audition(sample) {
@@ -301,7 +339,7 @@ async function audition(sample) {
         await load(sample);
         if (candidate !== sample) return;
         preview = trigger(sample, audioCtx.currentTime);
-        apply.disabled = false;
+        apply.disabled = !active;
         message.textContent = sample.group + ' · ' + sample.name;
     } catch {
         if (candidate === sample) message.textContent = '샘플을 불러오지 못했어요. 다시 선택해 주세요.';
@@ -334,7 +372,15 @@ apply.onclick = () => {
     message.textContent = (selected + 1) + '번에 ' + candidate.name + ' 적용 완료';
 };
 renderBank();
-selectNote(0);
+byId('collapse').onclick = () => {
+    byId('score').hidden = true;
+    const button = byId('result').querySelector('.lane [aria-pressed=true]');
+    button.setAttribute('aria-expanded', 'false');
+    button.focus();
+};
+byId('beatMode').onclick = () => setNotation(false);
+byId('noteMode').onclick = () => setNotation(true);
+setNotation(false);
 
 const header = document.querySelector('header');
 new ResizeObserver(() => {

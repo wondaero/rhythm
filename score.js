@@ -12,6 +12,28 @@ document.addEventListener('keydown', event => {
     }
 });
 
+function beats(ticks) {
+    let divisor = 48;
+    while (ticks % divisor || 48 % divisor) divisor--;
+    return (ticks % 48 ? (ticks / divisor) + '/' + (48 / divisor) : ticks / 48) + '박';
+}
+let showNoteNames = false;
+function durationLabel(note) {
+    return showNoteNames ? note.name + '분' : beats(note.value);
+}
+
+function setNotation(useNotes) {
+    showNoteNames = useNotes;
+    byId('beatMode').setAttribute('aria-pressed', !useNotes);
+    byId('noteMode').setAttribute('aria-pressed', useNotes);
+    for (const box of lengths.querySelectorAll('.noteCheck')) {
+        const pattern = patterns.find(item => item.key === box.value);
+        box.nextElementSibling.textContent = durationLabel(expandPattern(pattern)[0]);
+    }
+    renderDurations();
+    if (active) selectNote(selected);
+}
+
 // Pattern values span the whole group. Playback uses individual note values.
 const patterns = allNotes.map(n => ({...n, key:n.name, kind:'normal'}));
 for (const [kind, title] of [['triplet','셋잇단음표 · 3개씩'], ['dotted','점음표']]) {
@@ -28,7 +50,7 @@ for (const [kind, title] of [['triplet','셋잇단음표 · 3개씩'], ['dotted'
         box.type = 'checkbox';
         box.className = 'noteCheck';
         box.value = key;
-        label.append(box, name + '분');
+        label.append(box, document.createElement('strong'));
         lengths.append(label);
     }
 }
@@ -42,7 +64,7 @@ function expandPattern({name, value, kind}) {
 
 function noteLabel(note) {
     const prefix = note.dotted ? '점' : note.part != null ? '셋잇단 ' : '';
-    return prefix + note.name + '분' + (note.rest ? '쉼표' : '음표');
+    return prefix + durationLabel(note) + (note.rest ? ' 쉼표' : showNoteNames ? '음표' : '');
 }
 
 function rhythmSymbol(note) {
@@ -57,7 +79,7 @@ function rhythmSymbol(note) {
         return rest;
     }
     let shape = `<ellipse cy="60" rx="7" ry="4.5" transform="rotate(-20 0 60)"
-        stroke="currentColor" stroke-width="2" fill="${note.name === '2' ? '#f6f5ff' : 'currentColor'}"/>
+        stroke="currentColor" stroke-width="2" fill="${note.name === '2' ? 'none' : 'currentColor'}"/>
         <rect x="5.5" y="22" width="1.8" height="37"/>`;
     for (let i = 0; i < flags; i++) {
         shape += `<path transform="translate(6 ${22+i*7})" d="M0 0 C2 9 18 10 9 25 C13 12 2 14 0 8 Z"/>`;
@@ -66,44 +88,32 @@ function rhythmSymbol(note) {
 }
 
 function updateScoreTitle(track, index) {
+    const note = track.notes[index];
+    byId('soundName').textContent = (note.rest ? '쉼표 해제 시 · ' : '소리 · ') + note.sample.name;
     byId('scoreTitle').textContent = track.name + ' · ' + (index + 1) + '번 선택 · ' + noteLabel(track.notes[index]);
 }
 
-function drawScore(track, selectedIndex) {
-    const staff = byId('staff');
-    const width = Math.max(300, Math.min(800, staff.clientWidth), 64 + track.notes.length * 38);
-    const step = (width - 60) / track.notes.length;
+function noteIcon(note) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', note.rest ? '-26 35 52 64' : '-21 14 52 64');
+    svg.setAttribute('fill', 'currentColor');
+    svg.innerHTML = rhythmSymbol(note);
+    if (note.dotted) {
+        const dot = document.createElementNS(svg.namespaceURI, 'circle');
+        dot.setAttribute('cx', '14');
+        dot.setAttribute('cy', '60');
+        dot.setAttribute('r', '2.8');
+        svg.append(dot);
+    }
+    return svg;
+}
+
+function updateEditor(track, selectedIndex) {
     updateScoreTitle(track, selectedIndex);
     byId('hint').textContent = track.notes[selectedIndex].part != null
         ? '길이는 세 음을 묶어서 변경해요. 소리와 쉼표는 한 음씩 바꿀 수 있어요.'
-        : '악보에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.';
-    const lines = [40,50,60,70,80].map(y => 'M4 ' + y + ' H' + (width-5)).join(' ');
-    staff.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="108" fill="currentColor">
-        <path d="${lines} M4 40 V80 M${width-9} 40 V80" stroke="currentColor" opacity=".65"/>
-        <rect x="${width-6}" y="40" width="3" height="40"/>
-        <text x="18" y="58" font-family="serif" font-weight="bold" font-size="23">4<tspan x="18" dy="20">4</tspan></text>
-        ${track.notes.map((note,i) => `<g transform="translate(${48+(i+.5)*step} 0)"
-            role="button" tabindex="0" aria-pressed="${i===selectedIndex}">
-            <rect x="${-step/2}" width="${step}" height="106" fill="transparent"/>
-            ${i===selectedIndex ? '<rect x="-16" y="12" width="35" height="82" rx="8" fill="#82f1d0" fill-opacity=".5" stroke="#12735d" stroke-width="2"/>' : ''}
-            ${rhythmSymbol(note)}
-            ${note.dotted ? '<circle cx="13" cy="65" r="2.5"/>' : ''}
-            ${note.part === 1 ? `<path stroke="currentColor" fill="none" d="M-${step} 14 v-6 H-9 M9 8 H${step} v6"/>
-                <text x="0" y="13" text-anchor="middle" font-size="14" font-weight="bold">3</text>` : ''}
-        </g>`).join('')}
-    </svg>`;
-    staff.querySelectorAll('g').forEach((symbol,i) => {
-        const note = track.notes[i];
-        symbol.setAttribute('aria-label', (i+1)+'번 '+noteLabel(note));
-        symbol.onclick = () => selectNote(i);
-        symbol.onkeydown = event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                selectNote(i);
-                staff.querySelectorAll('g')[i].focus();
-            }
-        };
-    });
+        : '리듬 블록에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.';
 }
 
 function finishBar() {
@@ -121,22 +131,27 @@ function fillOptions(allowedNotes) {
     return options;
 }
 
+const warning = document.getElementById('randomWarning');
+document.addEventListener('click', () => warning.hidden = true, true);
 function randomize(targets) {
     const allowedNotes = getActiveNotes();
     if (!allowedNotes.length) {
         toggleLengths(true);
-        byId('hint').textContent = '랜덤에 허용할 음표를 하나 이상 선택하세요.';
+        warning.hidden = false;
+        warning.textContent = '랜덤에 허용할 음표를 하나 이상 선택하세요.';
         return;
     }
     const options = fillOptions(allowedNotes);
     if (!options[192].length) {
         toggleLengths(true);
-        byId('hint').textContent = '이 조합으로는 4박을 채울 수 없어요. 일반 음표나 셋잇단음표를 추가하세요.';
+        warning.hidden = false;
+        warning.textContent = '이 조합으로는 4박을 채울 수 없어요. 일반 음표나 셋잇단음표를 추가하세요.';
         return;
     }
     const editable = targets.filter(track => !track.locked);
     if (!editable.length) {
-        byId('hint').textContent = '모든 트랙이 잠겨 있어요. 랜덤으로 바꿀 트랙의 잠금을 해제하세요.';
+        warning.hidden = false;
+        warning.textContent = '모든 트랙이 잠겨 있어요. 랜덤으로 바꿀 트랙의 잠금을 해제하세요.';
         return;
     }
     toggleLengths(false);
@@ -161,7 +176,7 @@ function randomize(targets) {
     const target = targets.length === 1 ? targets[0] : active;
     selectNote(editable.includes(target) ? 0 : selected, target);
     byId('hint').textContent = editable.length + '개 트랙 변경' +
-        (session ? ' · 다음 마디부터 재생돼요.' : ' · 악보에서 직접 수정할 수 있어요.');
+        (session ? ' · 다음 마디부터 재생돼요.' : ' · 리듬 블록에서 직접 수정할 수 있어요.');
 }
 
 // Replace only the requested interval. Fill any unused tail with exact rests.
@@ -194,7 +209,6 @@ function writeNote(duration) {
     active.notes.splice(start, end - start, ...insert);
     const last = next === active.notes.length;
     selectNote(last ? start : next);
-    byId('staff').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest', inline:'nearest'});
     byId('hint').textContent = last ? '한 마디를 채웠어요.' : '다음 위치를 선택했어요. 길이를 눌러 계속 입력하세요.';
 }
 
@@ -204,7 +218,7 @@ function renderDurations() {
     buttons.replaceChildren();
     for (const duration of patterns.filter(n => n.kind === kindSelect.value)) {
         const button = document.createElement('button');
-        button.textContent = duration.name + '분';
+        button.textContent = durationLabel(expandPattern(duration)[0]);
         button.onclick = () => writeNote(duration);
         buttons.append(button);
     }

@@ -12,7 +12,7 @@ function saveProject() {
             name, volume, muted, locked,
             notes: notes.map(({sample, ...note}) => ({...note, sound: sample.id || sample.url}))
         })),
-        serial, selected, active: tracks.indexOf(active),
+        serial, selected, showNoteNames, active: tracks.indexOf(active),
         bpm: bpmRange.value, loop: byId('loop').checked,
         lengths: getActiveNotes().map(n => n.key)
     };
@@ -36,7 +36,7 @@ function restoreProject() {
             return {...note, sample};
         })
     }));
-    if (!restored[data.active]?.notes[data.selected]) throw Error('Invalid project');
+    if (restored.length && !restored[data.active]?.notes[data.selected]) throw Error('Invalid project');
     tracks.splice(0, tracks.length, ...restored);
     serial = data.serial;
     bpmRange.value = data.bpm;
@@ -45,7 +45,8 @@ function restoreProject() {
     for (const box of document.querySelectorAll('.noteCheck')) {
         box.checked = data.lengths.includes(box.value);
     }
-    selectNote(data.selected, tracks[data.active]);
+    selectNote(data.selected, tracks[data.active] || null);
+    setNotation(data.showNoteNames === true);
 }
 
 function openRecordings() {
@@ -93,7 +94,7 @@ async function initStudio() {
         studio.addEventListener('input', saveProject);
         studio.addEventListener('change', saveProject);
         studio.addEventListener('click', event => {
-            if (event.composedPath().some(el => el.matches?.('#result, #editor, #staff, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
+            if (event.composedPath().some(el => el.matches?.('.notation, #result, #editor, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
         });
     } catch {
         saved.textContent = '복원 실패 · 기존 작업 보호를 위해 자동 저장을 껐어요. 저장 권한을 확인하고 다시 로드하세요.';

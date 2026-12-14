@@ -71,10 +71,6 @@
     #allowed[aria-expanded=true] { border-color:#77ecc6; }
     .create-btn { color:#77ecc6; }
     #score { background:#f6f5ff; color:#222039; padding:16px; border-radius:14px; }
-    #staff { overflow-x:auto; }
-    #staff svg { display:block; margin:auto; }
-    #staff g { cursor:pointer; }
-    #staff g:hover, #staff g:focus { color:#6842ca; }
     #editor, #durations { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
     #lengths strong.group { width:100%; color:#77ecc6; }
     #editor select, #editor button { color:white; padding:10px; }
@@ -115,24 +111,69 @@
         header .controls:has(#play) { width:100%; order:3; }
         header .controls:has(#add) { margin-left:auto; }
         header button { font-size:14px; }
-        header h1 { flex-basis:45%; font-size:18px; }
-        header #saved { min-width:45%; }
+        header h1 { font-size:18px; }
+
     }
     .level { display:flex; align-items:center; gap:8px; font-size:14px; flex:1 0 185px; }
     .level input { min-width:0; width:80px; flex:1; }
-    .level output { min-width:42px; text-align:right; font-variant-numeric:tabular-nums; }
+
     #score .level { margin:14px 0 4px; }
     #noteVolume { accent-color:#14745e; }
-    #staff { margin-bottom:18px; }
-    #result #remove { display:block; margin:16px 0 0 auto; color:white; background:#bf243d; border-color:#aa1b32; }
+    #result #remove { display:block; margin:0; color:white; background:#bf243d; border-color:#aa1b32; }
+    input[type=number] { appearance:textfield; }
+    input[type=number]::-webkit-inner-spin-button { appearance:none; }
+    header #bpmInput, .level .percent { box-sizing:border-box; flex:0 0 58px; width:58px; font-size:16px;
+        text-align:center; padding:8px 4px; border-radius:8px; font-variant-numeric:tabular-nums; }
+    .level .percent { color:inherit; background:transparent; border:1px solid #86859a; }
+    #play { min-width:84px; min-height:48px; font-size:18px; font-weight:700; }
+    .headline { width:100%; display:flex; align-items:center; gap:8px; }
+    .headline #saved { flex:1; text-align:right; }
+    #export { margin-left:auto; color:#77ecc6; }
+    #empty { text-align:center; padding:30px 10px; }
+    dialog { color:white; background:#191b26; border:1px solid #55566f; border-radius:16px; padding:22px; max-width:min(380px,80vw); }
+    dialog::backdrop { background:#000a; }
+    #download, #firstTrack { background:#82f1d0; color:#102329; }
+    @media(max-width:650px) {
+
+        header #saved { min-width:0; }
+        header .controls:has(#play) { flex-wrap:nowrap; }
+        header #bpmRange { width:0; }
+        .track-heading button { padding:9px 7px; font-size:14px; }
+    }
+    @media(max-width:350px) {
+        header { padding-inline:6px; gap:5px; }
+        #play { min-width:68px; }
+        header button { padding-inline:6px; }
+    }
+    #result .lane button { position:relative; text-align:center; padding:8px 4px;
+        white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lane svg { display:block; height:40px; margin:0 auto; }
+    #result .lane small { font-size:13px; margin-bottom:4px; }
+    #result .lane:has([data-part]) button { padding-top:22px; }
+    .lane [data-part]::after { content:""; position:absolute; top:10px; left:0; right:0;
+        height:5px; border-top:1px solid; }
+    .lane [data-part="0"]::after { left:50%; border-left:1px solid; }
+    .lane [data-part="2"]::after { right:50%; border-right:1px solid; }
+    .lane [data-part="1"]::after { content:"3"; border:none; top:3px; height:16px;
+        background:linear-gradient(currentColor,currentColor) left center/38% 1px no-repeat,
+                   linear-gradient(currentColor,currentColor) right center/38% 1px no-repeat; }
+    #score .level { margin-bottom:18px; }
+    .notation { display:flex; align-items:center; justify-content:space-between; gap:6px;
+        font-size:14px; color:#bec2d8; margin:2px 0 12px; flex-wrap:wrap; }
+    .notation button { padding:9px 14px; }
+    .notation [aria-pressed=true] { background:#b8a5ff; color:#101118; }
+    #result #collapse { float:right; color:#30294b; background:transparent; padding:6px 10px; margin-left:6px; }
+    #soundName { margin-top:6px; font-size:14px; color:#514b70; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
     <div>
         <header>
+        <div class="headline">
         <h1>한마디만 할게</h1>
         <small id="saved" role="status">작업 불러오는 중…</small>
-        
+        <button id="export">내보내기</button>
+        </div>
         <div class="controls">
             <button id="allowed" aria-expanded="false" aria-controls="lengths">허용 음표</button>
             <button onclick="randomize(tracks)" class="create-btn"><strong>전체 랜덤</strong></button>
@@ -150,7 +191,7 @@
             <div class="bpm-controls">
                 <strong>BPM</strong>
                 <input type="range" id="bpmRange" min="40" max="240" value="120" step="1" oninput="updateBpmLabel()">
-                <input type="number" id="bpmInput" onchange="updateBpmLabelByInput(event)" value="120">
+                <input type="number" id="bpmInput" aria-label="BPM" inputmode="numeric" onchange="updateBpmLabelByInput(event)" value="120">
             </div>
             <button id="play">재생</button>
             <label><input type="checkbox" id="loop" checked> 반복</label>
@@ -160,14 +201,23 @@
 
 
         </div>
+        <small id="randomWarning" role="status" hidden></small>
         </header>
-        <aside id="score">
+        <div class="notation">
+            <span>리듬 블록을 눌러 상세 편집</span>
+            <div role="group" aria-label="리듬 표기">
+                <button id="beatMode" aria-pressed="true">박</button>
+                <button id="noteMode" aria-pressed="false">분음표</button>
+            </div>
+        </div>
+        <aside id="score" hidden>
+            <button id="collapse">접기</button>
             <strong id="scoreTitle"></strong>
-            <label class="level">음표 음량
-                <input type="range" id="noteVolume" min="0" max="100">
-                <output for="noteVolume" id="noteLevel"></output>
-            </label>
-            <div id="staff"></div>
+            <div id="soundName"></div>
+            <div class="level">음표 음량
+                <input type="range" aria-label="음표 음량" id="noteVolume" min="0" max="100">
+                <input id="noteLevel" class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="음표 음량 직접 입력">%
+            </div>
             <div id="editor">
                 <button id="rest">쉼표 전환</button>
                 <label><input id="writeRest" type="checkbox"> 쉼표 입력</label>
@@ -179,10 +229,25 @@
                 <span id="durations"></span>
                 <button id="clearBar">한 마디 비우기</button>
             </div>
-            <div id="hint" role="status">악보에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.</div>
+            <div id="hint" role="status">리듬 블록에서 시작점을 고르고 길이를 누르세요. 겹치는 음표를 덮어쓰고 다음 칸으로 이동해요.</div>
             <button id="remove">트랙 삭제</button>
         </aside>
+        <div id="park" hidden></div>
+        <div id="empty" hidden>
+            <h2>트랙이 없어요</h2>
+            <p>트랙 추가 버튼을 눌러 새 리듬을 만들어 보세요.</p>
+            <button id="firstTrack">＋ 트랙 추가</button>
+        </div>
         <div id="result"></div>
+        <dialog id="mix">
+            <h2>WAV 내보내기</h2>
+            <label>반복 횟수 <select id="bars">
+                <option>1</option><option>2</option><option>4</option><option>8</option><option>16</option>
+            </select> 마디</label>
+            <p id="mixInfo" role="status"></p>
+            <button id="download">WAV 다운로드</button>
+            <button id="closeMix">닫기</button>
+        </dialog>
         <template id="row">
             <section>
                 <div class="track-heading">
@@ -196,10 +261,10 @@
                     <button class="lock" aria-pressed="false">잠금</button>
                     <small class="pending"></small>
                     <label><input type="checkbox"> 음소거</label>
-                    <label class="level">트랙 음량
+                    <div class="level">트랙 음량
                         <input type="range" min="0" max="100" aria-label="트랙 음량">
-                        <output></output>
-                    </label>
+                        <input class="percent" type="number" min="0" max="100" inputmode="numeric" aria-label="트랙 음량 직접 입력">%
+                    </div>
                 </div>
                 <div class="lane"></div>
             </section>
@@ -241,7 +306,7 @@ function updateBpmLabel() {
   bpmInput.value = bpm;
 }
 function updateBpmLabelByInput(e) {
-    let val = e.target.value;
+    let val = Math.round(Number(e.target.value));
 
     if(val > 240) val = 240;
     else if(val < 40) val = 40;
@@ -262,6 +327,7 @@ function getActiveNotes() {
 </script>
 <script src="score.js"></script>
 <script src="player.js"></script>
+<script src="export.js"></script>
 <script src="studio.js"></script>
 </body>
 </html>
