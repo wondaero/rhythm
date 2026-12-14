@@ -196,9 +196,8 @@ function writeNote(duration) {
     const sample = active.notes[selected].sample;
     const insert = expandPattern(duration).map((hit, i) => ({
         ...hit, volume:active.notes[start + (hit.part || 0)]?.volume ?? 100, sample:hit.part != null && active.notes[start+i]?.part === i ? active.notes[start+i].sample : sample,
-        rest:byId('writeRest').checked
+        rest:byId('writeRest').getAttribute('aria-pressed') === 'true'
     }));
-    const next = start + insert.length;
     let tail = covered - duration.value;
     for (const size of [...allNotes, {name:'64',value:3}]) {
         while (tail >= size.value) {
@@ -207,9 +206,7 @@ function writeNote(duration) {
         }
     }
     active.notes.splice(start, end - start, ...insert);
-    const last = next === active.notes.length;
-    selectNote(last ? start : next);
-    byId('hint').textContent = last ? '한 마디를 채웠어요.' : '다음 위치를 선택했어요. 길이를 눌러 계속 입력하세요.';
+    selectNote(start);
 }
 
 const kindSelect = document.getElementById('kind');
@@ -226,10 +223,13 @@ function renderDurations() {
 kindSelect.onchange = renderDurations;
 renderDurations();
 
-document.querySelector('.entry').addEventListener('change', () => {
-    const type = byId('writeRest').checked ? '쉼표' : '음표';
-    byId('hint').textContent = '길이를 누르면 선택한 위치부터 ' + type + '를 입력합니다.';
-});
+const modes = document.querySelectorAll('.entryMode button');
+for (const mode of modes) {
+    mode.onclick = () => {
+        for (const button of modes) button.setAttribute('aria-pressed', button === mode);
+        byId('hint').textContent = '길이를 누르면 선택한 칸에 ' + mode.textContent + '를 입력합니다.';
+    };
+}
 
 function clearBar(track) {
     if (!confirm(track.name + ' 한 마디를 쉼표로 채울까요?')) return;

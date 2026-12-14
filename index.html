@@ -73,8 +73,10 @@
     #score { background:#11121c; color:#f5f6fa; border:1px solid #393b50; border-radius:14px; }
     #editor { margin-top:12px; background:#202231; padding:10px; border-radius:12px; }
     #editor .entry { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-    #editor .entry label { cursor:pointer; padding:8px 2px; }
-    #kind { flex:none; field-sizing:content; background:#141622; }
+    .entryMode { display:flex; gap:3px; }
+    #result #editor .entryMode button { padding:10px 9px; }
+    #result #editor .entryMode [aria-pressed=true] { background:#82f1d0; color:#102329; font-weight:700; }
+    #kind { flex:none; width:max-content; background:#141622; }
     #durations { display:grid; grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); gap:5px; margin-top:10px; }
     #result #durations button { text-align:center; padding:12px 0; font-size:14px; }
     #hint:empty { display:none; }
@@ -237,8 +239,10 @@
                     <option value="triplet">셋잇단음표 × 3</option>
                     <option value="dotted">점음표</option>
                 </select>
-                <label><input type="radio" name="entry" checked> 음표</label>
-                <label><input id="writeRest" type="radio" name="entry"> 쉼표</label>
+                <div class="entryMode" role="group" aria-label="입력 종류">
+                    <button id="writeSound" aria-pressed="true">음표</button>
+                    <button id="writeRest" aria-pressed="false">쉼표</button>
+                </div>
                 </div>
                 <span id="durations"></span>
             </div>
