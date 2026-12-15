@@ -6,9 +6,17 @@ const projectKey = 'rhythm.project.v1';
 const recordingsGroup = '내 녹음';
 let db;
 let canSave = false;
+let saveTimer;
+let lastSaved;
+
+function flushChanges() {
+    if (saveTimer) saveProject();
+}
 
 function saveProject() {
     if (!canSave) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
     const project = {
         tracks: tracks.map(({name, volume, muted, locked, notes, recent}) => ({
             recent: recent.map(s => s.id || s.url),
@@ -20,7 +28,9 @@ function saveProject() {
         lengths: getActiveNotes().map(n => n.key)
     };
     try {
-        localStorage.setItem(projectKey, JSON.stringify(project));
+        const json = JSON.stringify(project);
+        if (json !== lastSaved) localStorage.setItem(projectKey, json);
+        lastSaved = json;
         saved.textContent = '이 브라우저에 자동 저장됨';
     } catch {
         saved.textContent = '자동 저장 실패 · 브라우저 저장 공간과 권한을 확인하세요.';
@@ -32,7 +42,7 @@ function restoreProject() {
     if (!data) return;
     const library = new Map(samples.map(s => [s.id || s.url, s]));
     const restored = data.tracks.map(track => ({
-        ...track,
+        name:track.name, volume:track.volume, muted:!!track.muted, locked:!!track.locked,
         recent: track.recent?.map(id => library.get(id)).filter(Boolean),
         notes: track.notes.map(({sound, ...note}) => {
             const sample = library.get(sound);
@@ -41,6 +51,31 @@ function restoreProject() {
         })
     }));
     if (restored.length && !restored[data.active]?.notes[data.selected]) throw Error('Invalid project');
+    // Validate before replacing any live state, including the audio clock's tick grid.
+    const validLevel = value => Number.isFinite(value) && value >= 0 && value <= 100;
+    if (!Array.isArray(data.lengths) || !Number.isInteger(data.serial) ||
+        !Number.isInteger(data.active) || !Number.isInteger(data.selected) ||
+        (!restored.length && (data.active !== -1 || data.selected !== 0)) ||
+        restored.length > 8) throw Error('Invalid project');
+    for (const track of restored) {
+        if (!validLevel(track.volume) || typeof track.name !== 'string') throw Error('Invalid track');
+        let ticks = 0;
+        let part = 0;
+        for (const note of track.notes) {
+            if (!Number.isInteger(note.value) || note.value <= 0 ||
+                !['2','4','8','16','32','64'].includes(note.name) ||
+                (note.volume != null && !validLevel(note.volume))) throw Error('Invalid note');
+            const base = 192 / Number(note.name);
+            const expected = note.part != null ? base * 2 / 3 : note.dotted ? base * 1.5 : base;
+            if (note.value !== expected || (note.part == null && note.value % 3)) throw Error('Invalid duration');
+            if (note.part != null || part) {
+                if (note.part !== part) throw Error('Invalid triplet');
+                part = (part + 1) % 3;
+            }
+            ticks += note.value;
+        }
+        if (ticks !== 192 || part) throw Error('Invalid bar');
+    }
     tracks.splice(0, tracks.length, ...restored);
     serial = data.serial;
     bpmRange.value = data.bpm;
@@ -86,7 +121,6 @@ async function initStudio() {
         const stored = await clips('getAll');
         category.add(new Option(recordingsGroup, recordingsGroup), 1);
         stored.forEach(addClip);
-        renderBank();
         if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
             recordButton.disabled = false;
         } else micStatus.textContent = '녹음은 HTTPS 또는 localhost에서 지원되는 브라우저로 이용하세요.';
@@ -97,10 +131,26 @@ async function initStudio() {
         restoreProject();
         canSave = true;
         saved.textContent = '자동 저장 켜짐 · 이 브라우저에만 저장';
-        studio.addEventListener('input', saveProject);
-        studio.addEventListener('change', saveProject);
+        studio.addEventListener('input', event => {
+            if (!event.target.matches('input[type=range], .percent')) return;
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(saveProject, 150);
+        });
+        studio.addEventListener('change', event => {
+            if (event.target === bpmInput) saveProject();
+            else flushChanges();
+        });
+        window.addEventListener('pagehide', flushChanges);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) flushChanges();
+        });
+        const editControls = [
+            '.noteCheck, .group, #resetLengths, #beatMode, #noteMode, #loop',
+            '.lane, .title, .shuffle, .clearBar, .lock, .muteTrack',
+            '#durations, .create-btn, #add, #remove, #muteNote, #rest'
+        ].join(', ');
         studio.addEventListener('click', event => {
-            if (event.composedPath().some(el => el.matches?.('#lengths, #loop, #result, #editor, .create-btn, #add, #remove, #apply, #rest'))) saveProject();
+            if (event.composedPath().some(el => el.matches?.(editControls))) saveProject();
         });
     } catch {
         saved.textContent = '복원 실패 · 기존 작업 보호를 위해 자동 저장을 껐어요. 저장 권한을 확인하고 다시 로드하세요.';
@@ -119,6 +169,7 @@ recordButton.onclick = async () => {
     }
     recordButton.disabled = true;
     micStatus.textContent = '마이크 권한 확인 중…';
+    const opened = pickerVersion;
     let stream;
     let timer;
     function release() {
@@ -129,7 +180,7 @@ recordButton.onclick = async () => {
     }
     try {
         stream = await navigator.mediaDevices.getUserMedia({audio:true});
-        if (!picker.open) {
+        if (!picker.open || opened !== pickerVersion) {
             release();
             recordButton.disabled = false;
             micStatus.textContent = '최대 10초 · 이 브라우저에만 저장';
@@ -157,11 +208,13 @@ recordButton.onclick = async () => {
                 const sample = addClip(clip);
                 buffers.set(sample, buffer);
                 loads.set(sample, Promise.resolve());
-                category.value = recordingsGroup;
-                query.value = '';
-                renderBank();
-                micStatus.textContent = '저장 완료 · 음표를 선택한 뒤 적용하세요.';
-                if (picker.open) await audition(sample);
+                micStatus.textContent = '저장 완료 · 내 녹음에서 확인하세요.';
+                if (picker.open && opened === pickerVersion) {
+                    category.value = recordingsGroup;
+                    query.value = '';
+                    renderBank();
+                    await audition(sample);
+                } else if (picker.open) renderBank();
             } catch {
                 micStatus.textContent = '저장 실패 · 녹음 길이와 저장 공간을 확인하세요.';
             } finally {

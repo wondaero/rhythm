@@ -153,6 +153,7 @@ function updateEditor(track, selectedIndex) {
 }
 
 function finishBar() {
+    if (!session?.previous.size) return;
     session?.previous.clear();
     document.querySelectorAll('.pending').forEach(label => label.textContent = '');
 }
@@ -233,7 +234,7 @@ function writeNote(duration) {
             tail -= size.value;
         }
     }
-    active.notes.splice(start, end - start, ...insert);
+    active.notes = [...active.notes.slice(0, start), ...insert, ...active.notes.slice(end)];
     selectNote(start);
 }
 

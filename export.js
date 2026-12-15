@@ -8,7 +8,9 @@ function showLength() {
     mixInfo.textContent = bpmRange.value + ' BPM · ' + seconds.toFixed(2) + '초 · 스테레오';
 }
 
+let mixVersion = 0;
 byId('export').onclick = () => {
+    mixVersion++;
     showLength();
     mixDialog.showModal();
 };
@@ -64,13 +66,18 @@ async function renderMix(count, tempo) {
     const ctx = new OfflineAudioContext(2, frames + latency, rate);
     const compressor = ctx.createDynamicsCompressor();
     compressor.connect(ctx.destination);
+    const gains = new Map();
     for (let bar = 0; bar < count; bar++) {
         for (const hit of events) {
             const source = ctx.createBufferSource();
             source.buffer = buffers.get(hit.sample);
-            const gain = ctx.createGain();
-            gain.gain.value = hit.volume;
-            source.connect(gain).connect(compressor);
+            if (!gains.has(hit.volume)) {
+                const gain = ctx.createGain();
+                gain.gain.value = hit.volume;
+                gain.connect(compressor);
+                gains.set(hit.volume, gain);
+            }
+            source.connect(gains.get(hit.volume));
             source.start((bar * 192 + hit.tick) * seconds);
         }
     }
@@ -82,13 +89,14 @@ async function renderMix(count, tempo) {
 }
 
 download.onclick = async () => {
+    const version = mixVersion;
     const count = Number(bars.value);
     const tempo = Number(bpmRange.value);
     download.disabled = bars.disabled = true;
     mixInfo.textContent = '음악을 만드는 중…';
     try {
         const blob = await renderMix(count, tempo);
-        if (!mixDialog.open) return;
+        if (!mixDialog.open || version !== mixVersion) return;
         if (!blob) {
             mixInfo.textContent = '재생할 소리가 없어요. 음소거와 음량, 쉼표를 확인하세요.';
             return;
@@ -100,6 +108,7 @@ download.onclick = async () => {
         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
         mixInfo.textContent = '다운로드를 요청했어요. 다운로드 목록을 확인하세요.';
     } catch {
+        if (!mixDialog.open || version !== mixVersion) return;
         mixInfo.textContent = '내보내지 못했어요. 음원 재생을 확인하거나 반복 횟수를 줄여 보세요.';
     } finally {
         download.disabled = bars.disabled = false;

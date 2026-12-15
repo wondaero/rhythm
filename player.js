@@ -6,17 +6,17 @@ const picker = byId('picker');
 const message = byId('message');
 const play = byId('play');
 let selected = 0;
+let requestId = 0;
 let candidate;
 let preview;
 let audioCtx;
 let session;
 const loads = new Map();
 const buffers = new Map();
-const currentSources = new Set();
 
 async function load(sample) {
     audioCtx ??= new AudioContext();
-    await audioCtx.resume();
+    if (audioCtx.state !== 'running') await audioCtx.resume();
     if (!loads.has(sample)) {
         const pending = fetch(sample.url)
             .then(response => {
@@ -70,13 +70,11 @@ function trigger(sample, time, output = audioCtx.destination, note) {
     source.buffer = buffers.get(sample);
     const gain = audioCtx.createGain();
     gain.gain.value = hitGain(note);
-    if (note) hitLevels.set(source, {note, gain:gain.gain});
+    if (note) {
+        hitLevels.set(source, {note, gain:gain.gain});
+        source.onended = () => hitLevels.delete(source);
+    }
     source.connect(gain).connect(output);
-    currentSources.add(source);
-    source.onended = () => {
-        currentSources.delete(source);
-        hitLevels.delete(source);
-    };
     source.start(time);
     return source;
 }
@@ -85,10 +83,24 @@ function stopPlayback() {
     clearTimeout(session?.timer);
     finishBar();
     session = null;
-    for (const source of currentSources) source.stop();
-    currentSources.clear();
+    for (const source of hitLevels.keys()) source.stop();
     hitLevels.clear();
     play.textContent = '재생';
+}
+
+// Timing edits replace the array. Sound and mute edits keep live note references.
+const timelines = new WeakMap();
+function timeline(notes) {
+    if (!timelines.has(notes)) {
+        const starts = new Array(192);
+        let tick = 0;
+        for (const note of notes) {
+            starts[tick] = note;
+            tick += note.value;
+        }
+        timelines.set(notes, starts);
+    }
+    return timelines.get(notes);
 }
 
 async function playMeasure() {
@@ -97,11 +109,13 @@ async function playMeasure() {
     session = run;
     play.textContent = '정지';
     try {
-        await Promise.all(tracks.flatMap(track => track.notes.map(note => load(note.sample))));
+        const sounds = new Set(tracks.flatMap(track => track.notes.map(note => note.sample)));
+        await Promise.all([...sounds].map(load));
     } catch {
         if (session === run) {
             stopPlayback();
-            message.textContent = '샘플을 불러오지 못했어요. 다시 재생해 주세요.';
+            warning.hidden = false;
+            warning.textContent = '샘플을 불러오지 못했어요. 다시 재생해 주세요.';
         }
         return;
     }
@@ -111,26 +125,29 @@ async function playMeasure() {
     let index = 0;
     function schedule() {
         const now = audioCtx.currentTime;
-        if (next < now) next = now;
+        const step = 60 / (48 * Number(bpmRange.value));
+        // Skip missed ticks after a stalled tab without shifting the beat.
+        if (next < now) {
+            const missed = Math.ceil((now - next) / step);
+            index += missed;
+            next += missed * step;
+        }
         while (next < now + 0.1) {
-            if (index === 192) {
+            if (index >= 192) {
                 if (byId('loop').getAttribute('aria-pressed') !== 'true') {
                     run.timer = setTimeout(stopPlayback, (next - now) * 1000);
                     return;
                 }
                 finishBar();
-                index = 0;
+                index %= 192;
             }
             // One shared 48-tick-per-beat clock keeps every lane on the same bar.
             for (const track of tracks) {
-                let start = 0;
-                for (const note of run.previous.get(track) || track.notes) {
-                    if (start === index && !note.rest) trigger(note.sample, next, track.gain, note);
-                    start += note.value;
-                }
+                const note = timeline(run.previous.get(track) || track.notes)[index];
+                if (note && !note.rest) trigger(note.sample, next, track.gain, note);
             }
             index++;
-            next += 60 / (48 * Number(bpmRange.value));
+            next += step;
         }
         run.timer = setTimeout(schedule, 25);
     }
@@ -162,9 +179,9 @@ function connectTrack(track) {
     }
     if (!track.gain) {
         track.gain = audioCtx.createGain();
+        track.gain.gain.value = track.muted ? 0 : track.volume / 100;
         track.gain.connect(master);
     }
-    updateGain(track);
 }
 
 function updateGain(track) {
@@ -173,7 +190,9 @@ function updateGain(track) {
     );
 }
 
-function selectNote(index, track = active) {
+function selectNote(index, track = active, reuseRows = false) {
+    // A slow recent-sound request must not move the cursor back after another edit.
+    if (track !== active || index !== selected) requestId++;
     selected = index;
     active = track;
     const score = byId('score');
@@ -195,14 +214,43 @@ function selectNote(index, track = active) {
     byId('noteLevel').value = noteVolume.value;
     byId('rest').textContent = track.notes[index].rest ? '쉼표 해제' : '쉼표로 변경';
 
-    const offsets = new Map([...document.querySelectorAll('.lane')].map(lane => [lane.track, lane.scrollLeft]));
-    byId('result').replaceChildren(...tracks.map(renderTrack));
-    byId('result').querySelector('section.active').append(score);
-    score.parentElement.querySelector('.track-heading').append(remove);
-    updateEditor(track, index);
-    for (const lane of document.querySelectorAll('.lane')) {
-        lane.scrollLeft = offsets.get(lane.track) || 0;
+    const result = byId('result');
+    if (reuseRows) {
+        const previous = result.querySelector('section.active');
+        const row = result.children[tracks.indexOf(track)];
+        previous.classList.remove('active');
+        const button = previous.querySelector('.lane [aria-pressed=true]');
+        button.setAttribute('aria-pressed', false);
+        button.setAttribute('aria-expanded', false);
+        previous.querySelector('.recent [aria-pressed=true]')?.setAttribute('aria-pressed', false);
+        row.classList.add('active');
+        const current = row.querySelector('.lane').children[index];
+        current.setAttribute('aria-pressed', true);
+        current.setAttribute('aria-expanded', !score.hidden);
+        const recentIndex = track.recent.indexOf(track.notes[index].sample);
+        row.querySelector('.recent').children[recentIndex]?.setAttribute('aria-pressed', true);
+        if (previous !== row) {
+            row.append(score);
+            row.querySelector('.track-heading').append(remove);
+        }
+    } else {
+        const offsets = [...result.children].map(row => ({
+            track:row.querySelector('.lane').track,
+            lane:row.querySelector('.lane').scrollLeft,
+            recent:row.querySelector('.recent').scrollLeft
+        }));
+        result.replaceChildren(...tracks.map(renderTrack));
+        result.querySelector('section.active').append(score);
+        score.parentElement.querySelector('.track-heading').append(remove);
+        for (const row of result.children) {
+            const lane = row.querySelector('.lane');
+            const offset = offsets.find(item => item.track === lane.track);
+            if (!offset) continue;
+            lane.scrollLeft = offset.lane;
+            row.querySelector('.recent').scrollLeft = offset.recent;
+        }
     }
+    updateEditor(track, index);
     const strip = score.parentElement.querySelector('.lane');
     const item = strip.querySelector('[aria-pressed=true]').getBoundingClientRect();
     const bounds = strip.getBoundingClientRect();
@@ -228,7 +276,7 @@ function renderTrack(track) {
     shuffle.onclick = () => randomize([track]);
     row.querySelector('.clearBar').onclick = () => clearBar(track);
     if (session?.previous.has(track)) row.querySelector('.pending').textContent = '다음 마디부터';
-    title.onclick = () => selectNote(0, track);
+    title.onclick = () => selectNote(0, track, true);
     const input = row.querySelector('.rename');
     const edit = row.querySelector('.editName');
     function finishRename() {
@@ -304,7 +352,7 @@ function renderTrack(track) {
         button.onclick = () => {
             const panel = byId('score');
             panel.hidden = track === active && i === selected && !panel.hidden;
-            selectNote(i, track);
+            selectNote(i, track, true);
             const laneTop = panel.previousElementSibling.getBoundingClientRect().top;
             if (laneTop < header.offsetHeight || (!panel.hidden && panel.getBoundingClientRect().bottom > innerHeight)) {
                 window.scrollBy(0, laneTop - header.offsetHeight - 10);
@@ -352,9 +400,9 @@ async function audition(sample) {
     preview?.stop();
     apply.disabled = true;
     message.textContent = sample.name + ' 불러오는 중…';
-    for (const button of byId('bank').children) {
-        button.setAttribute('aria-pressed', button.dataset.url === sample.url);
-    }
+    const bank = byId('bank');
+    bank.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', false);
+    [...bank.children].find(button => button.dataset.url === sample.url)?.setAttribute('aria-pressed', true);
     try {
         await load(sample);
         if (id !== requestId || candidate !== sample || !picker.open) return;
@@ -367,9 +415,10 @@ async function audition(sample) {
 }
 
 function renderBank() {
+    const term = query.value.trim().toLowerCase();
     const matches = samples.filter(s =>
         (!category.value || s.group === category.value) &&
-        (s.group + ' ' + s.name).toLowerCase().includes(query.value.trim().toLowerCase()));
+        (s.group + ' ' + s.name).toLowerCase().includes(term));
     byId('bank').replaceChildren(...matches.map(sample => {
         const button = document.createElement('button');
         button.textContent = '▶ ' + sample.name;
@@ -386,9 +435,14 @@ category.add(new Option('전체 ' + samples.length + '개', ''));
 for (const group of new Set(samples.map(s => s.group))) category.add(new Option(group, group));
 category.onchange = query.oninput = renderBank;
 play.onclick = playMeasure;
+let pickerVersion = 0;
 function openPicker(track = null) {
+    pickerVersion++;
     const previewOnly = !track;
-    if (track && track !== active) selectNote(0, track);
+    if (track && track !== active) {
+        selectNote(0, track, true);
+        saveProject();
+    }
     byId('pickerTitle').textContent = previewOnly ? '악기 목록' : '악기 추가';
     byId('targetNote').textContent = previewOnly ? '악기 미리 듣기 · 내 녹음 관리' : track.name + ' · ' + (selected + 1) + '번에 적용';
     category.value = query.value = '';
@@ -415,7 +469,6 @@ function renderInstruments(row, track) {
     }
 }
 
-let requestId = 0;
 async function useSample(track, index, sample) {
     const id = ++requestId;
     const note = track.notes[index];
@@ -444,7 +497,6 @@ picker.onclose = () => {
     byId('discard').hidden = true;
     if (recorder?.state === 'recording') recorder.stop();
 };
-renderBank();
 byId('collapse').onclick = () => {
     byId('score').hidden = true;
     const button = byId('result').querySelector('.lane [aria-pressed=true]');
