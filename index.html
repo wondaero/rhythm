@@ -44,7 +44,7 @@
     button,select,input { font:inherit; accent-color:#a997ff; }
     button,select,#bpmInput,#query { background:#242633; border:1px solid #414456; color:inherit; border-radius:10px; padding:11px; cursor:pointer; }
     button:hover,button:focus-visible { border-color:#b7a6ff; }
-    .controls,.note-list,.bpm-controls,.filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+    .controls,.bpm-controls,.filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
     .controls { margin:16px 0; }
     #bpmInput { width:60px; }
     #bank { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); }
@@ -65,8 +65,15 @@
     #result .silent { background:#232633; color:#b9bfd4; }
     #result .title { color:#77ecc6; background:transparent; }
     button:disabled { opacity:.45; cursor:default; }
-    #lengths[hidden] { display:none; }
-    #lengths { width:100%; padding:14px; background:#242633; border-radius:12px; }
+    #lengths { box-sizing:border-box; width:min(94vw,480px); max-width:none; max-height:92dvh; padding:16px; }
+    #lengths .pickerHead { margin-bottom:16px; }
+    #lengthGroups .group, .lengthActions { display:flex; align-items:center; justify-content:space-between; }
+    #lengthGroups .group { margin:12px 0 4px; }
+    #lengthGroups .group button { padding:8px; font-size:14px; color:#d8d3ff; background:transparent; }
+    #lengthStatus { font-size:14px; line-height:1.5; }
+    #lengthStatus.invalid { color:#ffb6a5; }
+    #doneLengths { background:#82f1d0; color:#102329; font-weight:700; }
+    body:has(#lengths[open]) { overflow:hidden; }
     .lengthGroup { display:flex; gap:5px; width:100%; }
     .noteCheck { flex:1 1 0; min-width:0; padding:0; min-height:42px; font-size:14px; }
     #lengths .noteCheck { padding:0; }
@@ -75,7 +82,7 @@
         background:#b8a5ff; border-color:#b8a5ff; color:#11121a; font-weight:700;
     }
     #result .muteTrack[aria-pressed=true] { color:#301812; background:#ffb6a5; }
-    #allowed[aria-expanded=true] { border-color:#77ecc6; }
+    body:has(#lengths[open]) #allowed { border-color:#77ecc6; }
     .create-btn { color:#77ecc6; }
     #score { background:#11121c; color:#f5f6fa; border:1px solid #393b50; border-radius:14px; }
     #editor { margin-top:12px; background:#202231; padding:10px; border-radius:12px; }
@@ -119,7 +126,6 @@
     header h1 { font-size:21px; margin:0; }
     header .controls { margin:0; gap:6px; }
     header .controls:has(#allowed) { display:contents; }
-    header #lengths { order:5; padding:8px; gap:6px; max-height:32dvh; overflow:auto; }
     header button, header #bpmInput { padding:9px; }
     header .bpm-controls { flex:1; min-width:0; flex-wrap:nowrap; gap:6px; }
     header #bpmRange { min-width:30px; flex:1; }
@@ -234,17 +240,9 @@
         <button id="export">내보내기</button>
         </div>
         <div class="controls">
-            <button id="allowed" aria-expanded="false" aria-controls="lengths">허용 음표</button>
+            <button id="allowed" aria-haspopup="dialog" aria-controls="lengths">허용 음표</button>
             <button onclick="randomize(tracks)" class="create-btn"><strong>전체 랜덤</strong></button>
-            <div id="lengths" class="note-list" hidden>
-        <div class="notation">
-            <span>표시 방식</span>
-            <div role="group" aria-label="리듬 표기">
-                <button id="beatMode" aria-pressed="true">박</button>
-                <button id="noteMode" aria-pressed="false">분음표</button>
-            </div>
-        </div>
-            </div>
+
         </div>
 
         <div class="controls">
@@ -263,6 +261,25 @@
         </div>
         <small id="randomWarning" role="status" hidden></small>
         </header>
+        <dialog id="lengths" aria-labelledby="lengthTitle">
+            <div class="pickerHead">
+                <strong id="lengthTitle">허용 음표 설정</strong>
+                <button id="closeLengths" aria-label="닫기">✕</button>
+            </div>
+            <div class="notation">
+                <span>표시 방식</span>
+                <div role="group" aria-label="리듬 표기">
+                    <button id="beatMode" aria-pressed="true">박</button>
+                    <button id="noteMode" aria-pressed="false">분음표</button>
+                </div>
+            </div>
+            <div id="lengthGroups"></div>
+            <p id="lengthStatus" role="status"></p>
+            <div class="lengthActions">
+                <button id="resetLengths">초기화</button>
+                <button id="doneLengths">설정 완료</button>
+            </div>
+        </dialog>
         <aside id="score" hidden>
             <button id="collapse">접기</button>
             <strong id="scoreTitle"></strong>

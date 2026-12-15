@@ -1,16 +1,33 @@
 const allowed = document.getElementById('allowed');
 const lengths = document.getElementById('lengths');
-function toggleLengths(open) {
-    lengths.hidden = !open;
-    allowed.setAttribute('aria-expanded', String(open));
-}
-allowed.onclick = () => toggleLengths(lengths.hidden);
-document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !lengths.hidden) {
-        toggleLengths(false);
-        allowed.focus();
+allowed.onclick = () => lengths.showModal();
+document.getElementById('closeLengths').onclick = () => lengths.close();
+document.getElementById('doneLengths').onclick = () => lengths.close();
+
+function refreshLengths() {
+    const notes = getActiveNotes();
+    allowed.textContent = '허용 음표 (' + notes.length + ')';
+    for (const group of lengths.querySelectorAll('.lengthGroup')) {
+        const all = !group.querySelector('[aria-pressed=false]');
+        const button = group.previousElementSibling.querySelector('button');
+        button.textContent = all ? '전체 해제' : '전체 선택';
+        button.setAttribute('aria-label', group.getAttribute('aria-label') + ' ' + button.textContent);
     }
-});
+    const status = document.getElementById('lengthStatus');
+    const valid = fillOptions(notes)[192].length > 0;
+    status.classList.toggle('invalid', !valid);
+    document.getElementById('doneLengths').disabled = !valid;
+    status.textContent = valid ? notes.length + '개 선택 · 변경 사항은 자동 저장됩니다.'
+        : notes.length ? '4박을 채우려면 일반 음표나 셋잇단음표를 추가하세요.'
+        : '랜덤 생성에 사용할 음표를 하나 이상 선택하세요.';
+}
+
+document.getElementById('resetLengths').onclick = () => {
+    for (const button of lengths.querySelectorAll('.noteCheck')) {
+        button.setAttribute('aria-pressed', allNotes.some(n => n.name === button.value));
+    }
+};
+lengths.addEventListener('click', refreshLengths);
 
 function beats(ticks) {
     let divisor = 48;
@@ -50,7 +67,13 @@ for (const [kind, title] of [['normal','일반'], ['triplet','셋잇단음표 ·
     group.className = 'lengthGroup';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', title);
-    lengths.append(heading, group);
+    const toggle = document.createElement('button');
+    toggle.onclick = () => {
+        const enable = !!group.querySelector('[aria-pressed=false]');
+        for (const button of group.children) button.setAttribute('aria-pressed', enable);
+    };
+    heading.append(toggle);
+    document.getElementById('lengthGroups').append(heading, group);
     for (const {name, value} of allNotes) {
         if (kind === 'triplet' && name === '2') continue;
         const key = kind === 'normal' ? name : kind + name;
@@ -65,6 +88,8 @@ for (const [kind, title] of [['normal','일반'], ['triplet','셋잇단음표 ·
         group.append(button);
     }
 }
+
+refreshLengths();
 
 function expandPattern({name, value, kind}) {
     if (kind === 'triplet') {
@@ -146,17 +171,9 @@ const warning = document.getElementById('randomWarning');
 document.addEventListener('click', () => warning.hidden = true, true);
 function randomize(targets) {
     const allowedNotes = getActiveNotes();
-    if (!allowedNotes.length) {
-        toggleLengths(true);
-        warning.hidden = false;
-        warning.textContent = '랜덤에 허용할 음표를 하나 이상 선택하세요.';
-        return;
-    }
     const options = fillOptions(allowedNotes);
     if (!options[192].length) {
-        toggleLengths(true);
-        warning.hidden = false;
-        warning.textContent = '이 조합으로는 4박을 채울 수 없어요. 일반 음표나 셋잇단음표를 추가하세요.';
+        lengths.showModal();
         return;
     }
     const editable = targets.filter(track => !track.locked);
@@ -165,7 +182,6 @@ function randomize(targets) {
         warning.textContent = '모든 트랙이 잠겨 있어요. 랜덤으로 바꿀 트랙의 잠금을 해제하세요.';
         return;
     }
-    toggleLengths(false);
     for (const track of editable) {
         // Keep the playing bar intact while editing and saving the next one.
         if (session && !session.previous.has(track)) session.previous.set(track, track.notes);

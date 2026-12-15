@@ -51,6 +51,7 @@ function restoreProject() {
     }
     selectNote(data.selected, tracks[data.active] || null);
     setNotation(data.showNoteNames === true);
+    refreshLengths();
 }
 
 function openRecordings() {
