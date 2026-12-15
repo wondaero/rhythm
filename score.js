@@ -24,7 +24,7 @@ function refreshLengths() {
 
 document.getElementById('resetLengths').onclick = () => {
     for (const button of lengths.querySelectorAll('.noteCheck')) {
-        button.setAttribute('aria-pressed', allNotes.some(n => n.name === button.value));
+        button.setAttribute('aria-pressed', 'true');
     }
 };
 lengths.addEventListener('click', refreshLengths);
@@ -83,7 +83,7 @@ for (const [kind, title] of [['normal','일반'], ['triplet','셋잇단음표 ·
         const button = document.createElement('button');
         button.className = 'noteCheck';
         button.value = key;
-        button.setAttribute('aria-pressed', kind === 'normal');
+        button.setAttribute('aria-pressed', 'true');
         button.onclick = togglePressed;
         group.append(button);
     }
